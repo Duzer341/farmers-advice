@@ -1,0 +1,47 @@
+package com.farmersadvice;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.events.PluginMessage;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class ShortestPathProtocolTest
+{
+    @Test public void queryContainsOnlySelectedTargetsAndMatchesResponse()
+    {
+        Set<WorldPoint> enabled = TreePatch.candidates(java.util.EnumSet.of(TreePatch.FALADOR, TreePatch.TAVERLEY), 47);
+        PluginMessage query = ShortestPathProtocol.query("request-1", enabled);
+        assertEquals("shortestpath", query.getNamespace());
+        assertEquals("query", query.getName());
+        assertEquals("request-1", query.getData().get("id"));
+        assertEquals(enabled, new java.util.HashSet<>((java.util.Collection<?>) query.getData().get("target")));
+        Map<String, Object> result = new HashMap<>();
+        result.put("id", "request-1");
+        result.put("reached", true);
+        result.put("target", TreePatch.FALADOR.point);
+        PluginMessage answer = new PluginMessage("shortestpath", "result", result);
+        assertEquals(TreePatch.FALADOR.point, ShortestPathProtocol.selectedTarget(answer, "request-1", enabled));
+        assertNull(ShortestPathProtocol.selectedTarget(answer, "old-request", enabled));
+        result.put("target", TreePatch.VARROCK.point);
+        assertNull(ShortestPathProtocol.selectedTarget(answer, "request-1", enabled));
+        result.put("target", TreePatch.FALADOR.point);
+        result.put("reached", false);
+        assertNull(ShortestPathProtocol.selectedTarget(answer, "request-1", enabled));
+    }
+
+    @Test public void selectedRouteUsesOneWorldPoint()
+    {
+        PluginMessage path = ShortestPathProtocol.path(TreePatch.LUMBRIDGE.point);
+        assertEquals("shortestpath", path.getNamespace());
+        assertEquals("path", path.getName());
+        assertEquals(TreePatch.LUMBRIDGE.point, path.getData().get("target"));
+    }
+
+    @Test(expected = IllegalArgumentException.class) public void refusesAnEmptyQuery()
+    {
+        ShortestPathProtocol.query("none", java.util.Collections.emptySet());
+    }
+}

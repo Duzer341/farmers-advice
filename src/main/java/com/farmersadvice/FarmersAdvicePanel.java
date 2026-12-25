@@ -2,8 +2,17 @@ package com.farmersadvice;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.GridLayout;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -17,24 +26,50 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel willow = new JLabel("Willow saplings: --");
     private final JLabel advice = new JLabel("Open your bank to begin.");
     private final JLabel xp = new JLabel(" ");
+    private final JLabel routeStatus = new JLabel("<html>Select patches, then find a route.</html>");
+    private final Map<TreePatch, JCheckBox> boxes = new EnumMap<>(TreePatch.class);
 
-    FarmersAdvicePanel()
+    FarmersAdvicePanel(Set<TreePatch> enabled, Consumer<Set<TreePatch>> route,
+        BiConsumer<TreePatch, Boolean> onChange)
     {
         setLayout(new BorderLayout());
-        JPanel content = new JPanel(new GridLayout(0, 1, 0, 8));
+        JPanel content = new JPanel();
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
         content.setBorder(BorderFactory.createEmptyBorder(12, 10, 12, 10));
         JLabel title = new JLabel("Farmer's Advice — Preview");
         title.setForeground(Color.WHITE);
         content.add(title);
-        content.add(status);
-        content.add(level);
-        content.add(oak);
-        content.add(willow);
-        content.add(new JLabel("Tree patch recommendation"));
-        content.add(advice);
-        content.add(xp);
-        content.add(new JLabel("Only oak and willow saplings supported."));
+        content.add(Box.createVerticalStrut(8));
+        content.add(status); content.add(level); content.add(oak); content.add(willow);
+        content.add(Box.createVerticalStrut(8));
+        content.add(new JLabel("Tree patch recommendation")); content.add(advice); content.add(xp);
+        content.add(new JLabel("Oak and willow only for now."));
+        content.add(Box.createVerticalStrut(12));
+        content.add(new JLabel("Enabled tree patches"));
+        for (TreePatch patch : TreePatch.values())
+        {
+            JCheckBox box = new JCheckBox(patch.label, enabled.contains(patch));
+            box.setOpaque(false);
+            box.addActionListener(e -> onChange.accept(patch, box.isSelected()));
+            boxes.put(patch, box);
+            content.add(box);
+        }
+        JButton find = new JButton("Route to closest tree patch");
+        find.addActionListener(e -> {
+            Set<TreePatch> selected = EnumSet.noneOf(TreePatch.class);
+            boxes.forEach((patch, box) -> { if (box.isSelected()) selected.add(patch); });
+            route.accept(selected);
+        });
+        content.add(Box.createVerticalStrut(8));
+        content.add(find);
+        content.add(routeStatus);
+        content.add(new JLabel("<html>Check access and patch status yourself.</html>"));
         add(content, BorderLayout.NORTH);
+    }
+
+    void routeStatus(String message)
+    {
+        SwingUtilities.invokeLater(() -> routeStatus.setText("<html>" + message + "</html>"));
     }
 
     void update(boolean scanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
