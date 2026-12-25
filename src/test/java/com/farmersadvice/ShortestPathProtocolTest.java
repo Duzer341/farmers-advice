@@ -44,4 +44,16 @@ public class ShortestPathProtocolTest
     {
         ShortestPathProtocol.query("none", java.util.Collections.emptySet());
     }
+
+    @Test public void explainsWhyAResultWasRejected()
+    {
+        Map<String, Object> data = new HashMap<>();
+        data.put("reached", false);
+        data.put("reason", "INVALID");
+        PluginMessage result = new PluginMessage("shortestpath", "result", data);
+        assertTrue(ShortestPathProtocol.failureDescription(result, Set.of(TreePatch.FALADOR.point)).contains("INVALID"));
+        data.put("reached", true);
+        data.put("target", TreePatch.VARROCK.point);
+        assertTrue(ShortestPathProtocol.failureDescription(result, Set.of(TreePatch.FALADOR.point)).contains("unexpected destination"));
+    }
 }

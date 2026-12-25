@@ -35,4 +35,19 @@ final class ShortestPathProtocol
         data.put("target", target);
         return new PluginMessage("shortestpath", "path", data);
     }
+
+    static String failureDescription(PluginMessage message, Set<WorldPoint> candidates)
+    {
+        Map<String, Object> data = message.getData();
+        Object reached = data.get("reached");
+        Object target = data.get("target");
+        Object reason = data.get("reason");
+        if (!Boolean.TRUE.equals(reached))
+            return "Shortest Path could not find a route (" + (reason == null ? "no reason provided" : reason) + ").";
+        if (!(target instanceof WorldPoint))
+            return "Shortest Path returned an invalid destination.";
+        if (!candidates.contains(target))
+            return "Shortest Path returned an unexpected destination: " + target + ".";
+        return "Shortest Path returned an unexpected response.";
+    }
 }

@@ -166,8 +166,9 @@ public class FarmersAdvicePlugin extends Plugin
             WorldPoint target = ShortestPathProtocol.selectedTarget(message, pendingRoute, pendingTargets);
             if (target == null)
             {
+                String failure = ShortestPathProtocol.failureDescription(message, pendingTargets);
                 cancelPendingRoute();
-                if (panel != null) panel.routeStatus("Shortest Path could not find a route to an enabled patch.");
+                if (panel != null) panel.routeStatus(failure);
                 return;
             }
             TreePatch patch = TreePatch.at(target);
