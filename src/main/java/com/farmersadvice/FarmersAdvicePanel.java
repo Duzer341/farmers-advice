@@ -22,6 +22,7 @@ import net.runelite.client.ui.PluginPanel;
 final class FarmersAdvicePanel extends PluginPanel
 {
     private final JLabel homeCrop = AdviceUi.heading("Open your bank");
+    private final JLabel homeReason = AdviceUi.detail("Best available XP estimate");
     private final JLabel homeDetails = AdviceUi.detail("Open your bank to get advice.");
     private final JLabel homeDestination = AdviceUi.detail(" ");
     private final JLabel homeMessage = AdviceUi.detail(" ");
@@ -93,7 +94,14 @@ final class FarmersAdvicePanel extends PluginPanel
         });
         wrapper.add(selected);
         JPanel home = AdviceUi.column();
-        home.setBorder(BorderFactory.createEmptyBorder(10, 8, 12, 8));
+        home.setBorder(BorderFactory.createEmptyBorder(8, 7, 12, 7));
+        Font bodyFont = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+        homeReason.setFont(bodyFont);
+        homeDetails.setFont(bodyFont);
+        homeDestination.setFont(bodyFont.deriveFont(Font.BOLD));
+        homeDestination.setForeground(Color.WHITE);
+        homeMessage.setFont(bodyFont);
+        homeGrowing.setFont(bodyFont);
         JButton settings = new JButton("Settings");
         JButton back = AdviceUi.action("Back to advice");
         JPanel header = new JPanel(new BorderLayout(6, 0));
@@ -112,8 +120,12 @@ final class FarmersAdvicePanel extends PluginPanel
         home.add(recommended);
         AdviceUi.gap(home, 8);
         JPanel card = AdviceUi.card();
-        homeCrop.setFont(homeCrop.getFont().deriveFont(Font.BOLD, 14f));
+        card.setBorder(BorderFactory.createEmptyBorder(10, 9, 10, 9));
+        homeCrop.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
         card.add(homeCrop);
+        AdviceUi.gap(card, 4);
+        homeReason.setVisible(false);
+        card.add(homeReason);
         AdviceUi.gap(card, 4);
         card.add(homeDetails);
         AdviceUi.gap(card, 6);
@@ -121,6 +133,9 @@ final class FarmersAdvicePanel extends PluginPanel
         AdviceUi.fullWidth(card);
         home.add(card);
         AdviceUi.gap(home, 8);
+        homeRoute.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+        homeRoute.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+        homeRoute.setPreferredSize(new Dimension(homeRoute.getPreferredSize().width, 32));
         homeRoute.setBackground(new Color(92, 74, 48));
         homeRoute.setForeground(Color.WHITE);
         homeRoute.setEnabled(false);
@@ -128,9 +143,15 @@ final class FarmersAdvicePanel extends PluginPanel
         home.add(homeRoute);
         home.add(homeMessage);
         AdviceUi.gap(home, 14);
-        home.add(AdviceUi.heading("ALSO TO CONSIDER"));
-        AdviceUi.gap(home, 5);
-        home.add(homeGrowing);
+        JLabel also = AdviceUi.heading("ALSO TO CONSIDER");
+        also.setForeground(new Color(221, 171, 93));
+        home.add(also);
+        AdviceUi.gap(home, 7);
+        JPanel alsoCard = AdviceUi.card();
+        alsoCard.setBorder(BorderFactory.createEmptyBorder(9, 9, 9, 9));
+        alsoCard.add(homeGrowing);
+        AdviceUi.fullWidth(alsoCard);
+        home.add(alsoCard);
         AdviceUi.gap(home, 12);
         JPanel outer = new JPanel(new BorderLayout());
         outer.add(home, BorderLayout.NORTH);
@@ -149,13 +170,20 @@ final class FarmersAdvicePanel extends PluginPanel
         add(outer, BorderLayout.NORTH);
     }
 
+    private static String homeHtml(String text)
+    {
+        return "<html><p width='140'>" + text + "</p></html>";
+    }
+
     void updateHome(String crop, String details, String destination, String message, boolean routeReady)
     {
         SwingUtilities.invokeLater(() -> {
-            homeCrop.setText(AdviceUi.html("<b>" + crop + "</b>"));
-            homeDetails.setText(AdviceUi.html(details));
-            homeDestination.setText(AdviceUi.html(destination));
-            homeMessage.setText(AdviceUi.html(message));
+            homeCrop.setText(homeHtml("<b>" + crop + "</b>"));
+            homeReason.setText(homeHtml("Best available XP estimate"));
+            homeReason.setVisible(crop.startsWith("Plant "));
+            homeDetails.setText(homeHtml(details));
+            homeDestination.setText(homeHtml(destination));
+            homeMessage.setText(homeHtml(message));
             homeRoute.setEnabled(routeReady);
         });
     }
@@ -170,7 +198,7 @@ final class FarmersAdvicePanel extends PluginPanel
     }
     void updateAlso(String text)
     {
-        SwingUtilities.invokeLater(() -> homeGrowing.setText(AdviceUi.html(text)));
+        SwingUtilities.invokeLater(() -> homeGrowing.setText(homeHtml(text)));
     }
     void routeStatus(String message) { SwingUtilities.invokeLater(() -> routeStatus.setText(AdviceUi.html(message))); }
     void update(boolean scanned, boolean bankScanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
