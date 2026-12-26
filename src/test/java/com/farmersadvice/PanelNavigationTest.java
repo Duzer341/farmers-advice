@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.JSpinner;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.SwingUtilities;
@@ -22,7 +23,7 @@ public class PanelNavigationTest
         SwingUtilities.invokeAndWait(() -> {
             AtomicReference<List<FarmPatch>> routed = new AtomicReference<>();
             FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), routed::set, (patch, enabled) -> { });
-            FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { }, plants, () -> { }, ignored -> { });
+            FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { }, plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, () -> { });
             find(panel, JButton.class).stream().filter(b -> b.getText().equals("Settings")).findFirst().get().doClick();
             List<JComboBox> selectors = find(panel, JComboBox.class);
             assertEquals(1, selectors.size());
@@ -48,7 +49,7 @@ public class PanelNavigationTest
         SwingUtilities.invokeAndWait(() -> {
             FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
             panel.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
-                (patch, enabled) -> { }, plants, () -> { }, routed::set));
+                (patch, enabled) -> { }, plants, () -> { }, routed::set, false, 50, ignored -> { }, () -> { }));
             panel.get().updateAlso("Lumbridge: Oak ready", TreePatch.LUMBRIDGE.point);
         });
         SwingUtilities.invokeAndWait(() -> {
@@ -76,14 +77,34 @@ public class PanelNavigationTest
         SwingUtilities.invokeAndWait(() -> {
             FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
             panel.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
-                (patch, enabled) -> { }, plants, () -> { }, ignored -> { }));
-            panel.get().updateRun(TreePatch.LUMBRIDGE.point, crop, java.util.Arrays.asList(first, second), bank, inventory, true);
+                (patch, enabled) -> { }, plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, () -> { }));
+            panel.get().updateRun(TreePatch.FALADOR.point, crop, java.util.Arrays.asList(first, second), bank, inventory, true);
         });
         SwingUtilities.invokeAndWait(() -> {
             find(panel.get(), JCheckBox.class).stream().filter(b -> b.getText().contains("Falador NW")).findFirst().get().doClick();
             assertTrue(find(panel.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("withdraw 3")));
             find(panel.get(), JCheckBox.class).stream().filter(b -> b.getText().contains("Falador SE")).findFirst().get().doClick();
             assertTrue(find(panel.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("short 2")));
+        });
+    }
+    @Test public void setupCanAdjustDistanceChoosePatchesAndFinish() throws Exception
+    {
+        java.util.concurrent.atomic.AtomicInteger distance = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
+                (patch, enabled) -> { }, plants, () -> { }, ignored -> { }, true, 50,
+                distance::set, () -> finished.set(true));
+            assertTrue(find(panel, JLabel.class).stream().anyMatch(l -> l.getText().contains("WELCOME")));
+            find(panel, JSpinner.class).get(0).setValue(25);
+            assertEquals(25, distance.get());
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Choose patch locations")).findFirst().get().doClick();
+            assertFalse(find(panel, JCheckBox.class).isEmpty());
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Setup & scan status")).findFirst().get().doClick();
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Finish setup")).findFirst().get().doClick();
+            assertTrue(finished.get());
+            assertTrue(find(panel, JButton.class).stream().anyMatch(b -> b.getText().equals("Settings")));
         });
     }
     private static <T extends Component> List<T> find(Container parent, Class<T> type)

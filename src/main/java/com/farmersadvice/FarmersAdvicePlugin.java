@@ -107,7 +107,12 @@ public class FarmersAdvicePlugin extends Plugin
                 if (running && panel != null) panel.routeStatus("Patch choices changed. Request a new route; the previous line remains.");
                 refreshAdvice();
             });
-        }, otherPanel, () -> clientThread.invokeLater(this::showAdviceRoute), this::requestAlsoRoute);
+        }, otherPanel, () -> clientThread.invokeLater(this::showAdviceRoute), this::requestAlsoRoute,
+            !Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "setupCompleted")), nearbyTiles(),
+            value -> {
+                configManager.setConfiguration(CONFIG_GROUP, "nearbyTiles", value);
+                clientThread.invokeLater(this::refreshAdvice);
+            }, () -> configManager.setConfiguration(CONFIG_GROUP, "setupCompleted", true));
         navButton = NavigationButton.builder()
             .tooltip("Farmer's Advice")
             .icon(ImageUtil.loadImageResource(getClass(), "/skill_icons/farming.png"))
@@ -431,7 +436,7 @@ public class FarmersAdvicePlugin extends Plugin
         int oak = available.getOrDefault(CropRecommendation.TREES.get(0).itemId, 0);
         int willow = available.getOrDefault(CropRecommendation.TREES.get(1).itemId, 0);
         CropRecommendation best = seen ? CropRecommendation.best(level, available) : null;
-        panel.update(seen, bankSeen, level, oak, willow, best);
+        panel.update(seen, inventorySeen, bankSeen, level, oak, willow, best);
         if (otherPanel != null) otherPanel.update(seen, level, available, farmStates);
         refreshAdvice();
     }
@@ -521,12 +526,19 @@ public class FarmersAdvicePlugin extends Plugin
         panel.updateAlso(growing == null ? "No growing or ready patches observed." : growing, growingPoint);
     }
 
+    private int nearbyTiles()
+    {
+        String value = configManager.getConfiguration(CONFIG_GROUP, "nearbyTiles");
+        try { return Math.max(1, Math.min(250, Integer.parseInt(value))); }
+        catch (NumberFormatException e) { return 50; }
+    }
+
     private void updateRunOptions(Set<TreePatch> trees, Set<String> other)
     {
         if (adviceTarget == null || advicePlan == null) { panel.clearRun(); return; }
         List<RunOption> options = RunOption.find(adviceTarget, advicePlan.crop,
             client.getRealSkillLevel(Skill.FARMING), Holdings.combined(bank, inventory), trees, other,
-            patchStates, farmStates, allFarmPatches);
+            patchStates, farmStates, allFarmPatches, nearbyTiles());
         panel.updateRun(adviceTarget, advicePlan.crop, options, bank, inventory, bankSeen);
     }
 

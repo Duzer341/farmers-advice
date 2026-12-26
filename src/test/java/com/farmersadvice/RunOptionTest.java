@@ -23,11 +23,14 @@ public class RunOptionTest
         FarmPatch herb = FarmPatch.all().stream().filter(p -> p.id.equals("FALADOR_HERB")).findFirst().get();
         FarmCrop crop = FarmCropCatalog.best(FarmType.HERB, 20, holdings);
         List<RunOption> options = RunOption.find(herb.point, crop, 20, holdings, EnumSet.noneOf(TreePatch.class),
-            enabled, Collections.emptyMap(), Collections.emptyMap(), FarmPatch.all());
+            enabled, Collections.emptyMap(), Collections.emptyMap(), FarmPatch.all(), 50);
         assertEquals(3, options.size());
         assertEquals(2, options.stream().filter(o -> o.nearby).count());
         assertTrue(options.stream().filter(o -> o.id.equals("CATHERBY_ALLOTMENT_N")).findFirst().get().unknown);
         assertFalse(options.stream().anyMatch(o -> o.id.equals("FALADOR_FLOWER")));
         assertEquals(3, options.stream().filter(o -> o.nearby).findFirst().get().crop.quantity);
+        List<RunOption> tight = RunOption.find(herb.point, crop, 20, holdings, EnumSet.noneOf(TreePatch.class),
+            enabled, Collections.emptyMap(), Collections.emptyMap(), FarmPatch.all(), 1);
+        assertEquals(0, tight.stream().filter(o -> o.nearby).count());
     }
 }

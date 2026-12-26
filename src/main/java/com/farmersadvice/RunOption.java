@@ -19,7 +19,7 @@ final class RunOption
 
     static List<RunOption> find(WorldPoint first, FarmCrop primary, int level, Map<Integer, Integer> holdings,
         Set<TreePatch> trees, Set<String> enabled, Map<TreePatch, TreePatchStatus> treeStates,
-        Map<String, FarmObservation> states, List<FarmPatch> patches)
+        Map<String, FarmObservation> states, List<FarmPatch> patches, int nearbyTiles)
     {
         List<RunOption> result = new ArrayList<>();
         boolean skippedPrimary = false;
@@ -29,7 +29,7 @@ final class RunOption
             if (!eligibleTrees.contains(patch.point)) continue;
             if (!skippedPrimary && primary.type == FarmType.TREE && patch.point.equals(first)) { skippedPrimary = true; continue; }
             FarmCrop crop = FarmCropCatalog.best(FarmType.TREE, level, holdings);
-            if (crop != null) result.add(new RunOption("tree:" + patch.name(), patch.label, patch.point, crop, nearby(first, patch.point), !treeStates.containsKey(patch) || treeStates.get(patch).state == TreePatchStatus.State.UNKNOWN));
+            if (crop != null) result.add(new RunOption("tree:" + patch.name(), patch.label, patch.point, crop, nearby(first, patch.point, nearbyTiles), !treeStates.containsKey(patch) || treeStates.get(patch).state == TreePatchStatus.State.UNKNOWN));
         }
         for (FarmPatch patch : patches)
         {
@@ -39,13 +39,13 @@ final class RunOption
                 && state.state != FarmObservation.State.WEEDS) continue;
             if (!skippedPrimary && primary.type == patch.type && patch.point.equals(first)) { skippedPrimary = true; continue; }
             FarmCrop crop = FarmCropCatalog.best(patch.type, level, holdings);
-            if (crop != null) result.add(new RunOption(patch.id, patch.label, patch.point, crop, nearby(first, patch.point), state == null || state.state == FarmObservation.State.UNKNOWN));
+            if (crop != null) result.add(new RunOption(patch.id, patch.label, patch.point, crop, nearby(first, patch.point, nearbyTiles), state == null || state.state == FarmObservation.State.UNKNOWN));
         }
         return result;
     }
-    private static boolean nearby(WorldPoint first, WorldPoint point)
+    static boolean nearby(WorldPoint first, WorldPoint point, int nearbyTiles)
     {
         return first.getPlane() == point.getPlane()
-            && Math.max(Math.abs(first.getX() - point.getX()), Math.abs(first.getY() - point.getY())) <= 50;
+            && Math.max(Math.abs(first.getX() - point.getX()), Math.abs(first.getY() - point.getY())) <= nearbyTiles;
     }
 }

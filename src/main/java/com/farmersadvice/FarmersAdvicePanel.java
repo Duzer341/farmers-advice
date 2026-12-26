@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -21,11 +22,15 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JComboBox;
 import javax.swing.SwingUtilities;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.api.coords.WorldPoint;
 
 final class FarmersAdvicePanel extends PluginPanel
 {
+    private final JLabel setupScanStatus = AdviceUi.detail("Inventory: not scanned<br>Bank: not scanned");
+    private int nearbyTiles = 50;
     private final JLabel homeCrop = AdviceUi.heading("Open your bank");
     private final JLabel homeReason = AdviceUi.detail("Best available XP estimate");
     private final JLabel homeDetails = AdviceUi.detail("Open your bank to get advice.");
@@ -55,9 +60,11 @@ final class FarmersAdvicePanel extends PluginPanel
     private final Map<TreePatch, JLabel> patchStates = new EnumMap<>(TreePatch.class);
 
     FarmersAdvicePanel(Set<TreePatch> enabled, Consumer<Set<TreePatch>> route,
-        BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants, Runnable showAdviceRoute, Consumer<WorldPoint> showAlsoRoute)
+        BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants, Runnable showAdviceRoute, Consumer<WorldPoint> showAlsoRoute,
+        boolean firstSetup, int initialNearbyTiles, IntConsumer changeNearby, Runnable finishSetup)
     {
         runRoute = showAlsoRoute;
+        nearbyTiles = initialNearbyTiles;
         setLayout(new BorderLayout());
         JPanel content = AdviceUi.column();
         content.setBorder(BorderFactory.createEmptyBorder(8, 8, 12, 8));
@@ -198,19 +205,61 @@ final class FarmersAdvicePanel extends PluginPanel
         home.add(alsoCard);
         AdviceUi.gap(home, 12);
         JPanel outer = new JPanel(new BorderLayout());
-        outer.add(home, BorderLayout.NORTH);
-        settings.addActionListener(e -> {
-            outer.removeAll();
-            JPanel settingsPage = AdviceUi.column();
-            settingsPage.add(back);
-            settingsPage.add(wrapper);
-            outer.add(settingsPage, BorderLayout.NORTH);
-            outer.revalidate(); outer.repaint();
+        JPanel settingsPage = AdviceUi.column();
+        JPanel setupPage = AdviceUi.column();
+        setupPage.setBorder(BorderFactory.createEmptyBorder(10, 8, 12, 8));
+        setupPage.add(AdviceUi.heading("WELCOME TO FARMER'S ADVICE"));
+        AdviceUi.gap(setupPage, 8);
+        setupPage.add(AdviceUi.detail("Choose your locations and how close extra patches should be. You can change these later."));
+        AdviceUi.gap(setupPage, 10);
+        setupPage.add(AdviceUi.heading("STORAGE"));
+        setupPage.add(setupScanStatus);
+        setupPage.add(AdviceUi.detail("Open your bank in game to scan it. Inventory updates while you play."));
+        AdviceUi.gap(setupPage, 4);
+        setupPage.add(AdviceUi.detail("Seed vault: not supported yet."));
+        setupPage.add(AdviceUi.detail("Patch status: enable Time Tracking and visit each patch."));
+        AdviceUi.gap(setupPage, 10);
+        setupPage.add(AdviceUi.heading("NEARBY DISTANCE"));
+        setupPage.add(AdviceUi.detail("Maximum map tiles from the first patch. Walking distance can be longer."));
+        JSpinner distance = new JSpinner(new SpinnerNumberModel(initialNearbyTiles, 1, 250, 5));
+        AdviceUi.fullWidth(distance);
+        distance.addChangeListener(e -> {
+            nearbyTiles = (Integer) distance.getValue();
+            changeNearby.accept(nearbyTiles);
+            rebuildRunRows();
         });
-        back.addActionListener(e -> {
+        setupPage.add(distance);
+        AdviceUi.gap(setupPage, 10);
+        JButton choosePatches = AdviceUi.action("Choose patch locations");
+        JButton openSetup = AdviceUi.action("Setup & scan status");
+        JButton done = AdviceUi.action("Finish setup");
+        JButton skip = AdviceUi.action("Remind me next time");
+        setupPage.add(choosePatches);
+        AdviceUi.gap(setupPage, 6);
+        setupPage.add(done);
+        setupPage.add(skip);
+        settingsPage.add(back);
+        settingsPage.add(openSetup);
+        settingsPage.add(wrapper);
+        Runnable showHome = () -> {
             outer.removeAll(); outer.add(home, BorderLayout.NORTH);
             outer.revalidate(); outer.repaint();
-        });
+        };
+        Runnable showSetup = () -> {
+            outer.removeAll(); outer.add(setupPage, BorderLayout.NORTH);
+            outer.revalidate(); outer.repaint();
+        };
+        Runnable showSettings = () -> {
+            outer.removeAll(); outer.add(settingsPage, BorderLayout.NORTH);
+            outer.revalidate(); outer.repaint();
+        };
+        settings.addActionListener(e -> showSettings.run());
+        choosePatches.addActionListener(e -> showSettings.run());
+        openSetup.addActionListener(e -> showSetup.run());
+        back.addActionListener(e -> showHome.run());
+        done.addActionListener(e -> { finishSetup.run(); showHome.run(); });
+        skip.addActionListener(e -> showHome.run());
+        if (firstSetup) showSetup.run(); else showHome.run();
         add(outer, BorderLayout.NORTH);
     }
 
@@ -310,7 +359,7 @@ final class FarmersAdvicePanel extends PluginPanel
         int visible = 0;
         for (RunOption option : runOptions)
         {
-            if (!all && !option.nearby) continue;
+            if (!all && (runFirst == null || !RunOption.nearby(runFirst, option.point, nearbyTiles))) continue;
             visible++;
             JPanel row = AdviceUi.card();
             JCheckBox box = new JCheckBox(homeHtml(option.label + " · " + option.crop.name
@@ -329,7 +378,7 @@ final class FarmersAdvicePanel extends PluginPanel
             row.add(route); AdviceUi.fullWidth(row); runRows.add(row); AdviceUi.gap(runRows, 3);
         }
         if (visible == 0) runRows.add(AdviceUi.detail(runPrimary == null ? "Select a destination first."
-            : all ? "No other eligible enabled patches found." : "No eligible enabled patches within 50 tiles."));
+            : all ? "No other eligible enabled patches found." : "No eligible enabled patches within " + nearbyTiles + " tiles."));
         updatePacking(); runRows.revalidate(); runRows.repaint();
     }
     private void updatePacking()
@@ -354,9 +403,11 @@ final class FarmersAdvicePanel extends PluginPanel
         packing.setText(homeHtml(text.toString()));
     }
     void routeStatus(String message) { SwingUtilities.invokeLater(() -> routeStatus.setText(AdviceUi.html(message))); }
-    void update(boolean scanned, boolean bankScanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
+    void update(boolean scanned, boolean inventoryScanned, boolean bankScanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
     {
         SwingUtilities.invokeLater(() -> {
+            setupScanStatus.setText(AdviceUi.html("Inventory: " + (inventoryScanned ? "scanned this session" : "not scanned")
+                + "<br>Bank: " + (bankScanned ? "scanned this session" : "not scanned")));
             status.setText(AdviceUi.html(scanned ? (bankScanned ? "Bank and inventory" : "Inventory · bank not scanned")
                 + " · Farming " + farmingLevel : "Open your bank to scan."));
             status.setToolTipText(scanned ? "Oak: " + oakCount + " · Willow: " + willowCount : null);
