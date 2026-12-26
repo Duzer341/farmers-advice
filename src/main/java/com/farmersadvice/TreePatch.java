@@ -2,6 +2,7 @@ package com.farmersadvice;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.Map;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.VarbitID;
 
@@ -40,6 +41,21 @@ enum TreePatch
         Set<WorldPoint> result = new LinkedHashSet<>();
         for (TreePatch patch : values())
             if (enabled.contains(patch) && level >= patch.minimumLevel) result.add(patch.point);
+        return result;
+    }
+
+    /** Exclude trees that are still growing or diseased, based on the last observation. */
+    static Set<WorldPoint> plantingCandidates(Set<TreePatch> enabled, int level, Map<TreePatch, TreePatchStatus> states)
+    {
+        Set<WorldPoint> result = candidates(enabled, level);
+        for (TreePatch patch : enabled)
+        {
+            TreePatchStatus status = states.get(patch);
+            if (status != null && (status.state == TreePatchStatus.State.GROWING
+                || status.state == TreePatchStatus.State.MAY_BE_READY
+                || status.state == TreePatchStatus.State.DISEASED))
+                result.remove(patch.point);
+        }
         return result;
     }
 

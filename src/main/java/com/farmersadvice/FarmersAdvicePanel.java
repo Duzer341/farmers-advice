@@ -37,7 +37,7 @@ final class FarmersAdvicePanel extends PluginPanel
         suggestion.add(advice); suggestion.add(xp); suggestion.add(status);
         AdviceUi.fullWidth(suggestion); content.add(suggestion);
         AdviceUi.gap(content, 10);
-        JButton find = AdviceUi.action("Route to closest patch");
+        JButton find = AdviceUi.action("Find next tree patch");
         find.addActionListener(e -> {
             Set<TreePatch> selected = EnumSet.noneOf(TreePatch.class);
             boxes.forEach((patch, box) -> { if (box.isSelected()) selected.add(patch); });
@@ -46,7 +46,7 @@ final class FarmersAdvicePanel extends PluginPanel
         content.add(find); AdviceUi.gap(content, 3); content.add(routeStatus);
         AdviceUi.gap(content, 10);
         content.add(AdviceUi.heading("TREE PATCHES"));
-        content.add(AdviceUi.detail("Tick locations you can access."));
+        content.add(AdviceUi.detail("Tick accessible patches. Growing or diseased trees are skipped."));
         AdviceUi.gap(content, 5);
         for (TreePatch patch : TreePatch.values())
         {
