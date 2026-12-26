@@ -45,6 +45,38 @@ final class ShortestPathProtocol
         return match;
     }
 
+    /** Return walking tiles when every non-adjacent jump is identified as a transport. */
+    static int walkingTiles(PluginMessage message)
+    {
+        Object value = message.getData() == null ? null : message.getData().get("path");
+        if (!(value instanceof java.util.List)) return -1;
+        java.util.List<?> path = (java.util.List<?>) value;
+        if (path.isEmpty()) return -1;
+        int walked = 0;
+        WorldPoint previous = null;
+        for (Object step : path)
+        {
+            if (!(step instanceof WorldPoint)) return -1;
+            WorldPoint point = (WorldPoint) step;
+            if (previous != null)
+            {
+                int distance = Math.max(Math.abs(previous.getX() - point.getX()), Math.abs(previous.getY() - point.getY()));
+                if (previous.getPlane() == point.getPlane() && distance <= 1) walked += distance;
+                else if (!transportMatches(message.getData().get("transports"), previous, point)) return -1;
+            }
+            previous = point;
+        }
+        return walked;
+    }
+    private static boolean transportMatches(Object transports, WorldPoint origin, WorldPoint destination)
+    {
+        if (!(transports instanceof java.util.List)) return false;
+        for (Object entry : (java.util.List<?>) transports)
+            if (entry instanceof Map && origin.equals(((Map<?, ?>) entry).get("origin"))
+                && destination.equals(((Map<?, ?>) entry).get("destination"))) return true;
+        return false;
+    }
+
     static PluginMessage path(WorldPoint target)
     {
         Map<String, Object> data = new HashMap<>();

@@ -72,6 +72,20 @@ final class FarmPlannerPanel extends JPanel
         rebuild();
     }
 
+    void applyPreset(java.util.Set<String> selected)
+    {
+        for (FarmPatch patch : patches)
+        {
+            boolean value = selected.contains(patch.id);
+            if (enabled.getOrDefault(patch.id, false) != value)
+            {
+                enabled.put(patch.id, value);
+                onChange.accept(patch, value);
+            }
+        }
+        rebuild();
+    }
+
     void selectType(FarmType type)
     {
         if (type == null || type == FarmType.TREE) return;

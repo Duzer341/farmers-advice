@@ -23,7 +23,7 @@ public class PanelNavigationTest
         SwingUtilities.invokeAndWait(() -> {
             AtomicReference<List<FarmPatch>> routed = new AtomicReference<>();
             FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), routed::set, (patch, enabled) -> { });
-            FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { }, plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, () -> { });
+            FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { }, plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, 150, ignored -> { }, () -> { });
             find(panel, JButton.class).stream().filter(b -> b.getText().equals("Settings")).findFirst().get().doClick();
             List<JComboBox> selectors = find(panel, JComboBox.class);
             assertEquals(1, selectors.size());
@@ -49,7 +49,7 @@ public class PanelNavigationTest
         SwingUtilities.invokeAndWait(() -> {
             FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
             panel.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
-                (patch, enabled) -> { }, plants, () -> { }, routed::set, false, 50, ignored -> { }, () -> { }));
+                (patch, enabled) -> { }, plants, () -> { }, routed::set, false, 50, ignored -> { }, 150, ignored -> { }, () -> { }));
             panel.get().updateAlso("Lumbridge: Oak ready", TreePatch.LUMBRIDGE.point);
         });
         SwingUtilities.invokeAndWait(() -> {
@@ -77,7 +77,7 @@ public class PanelNavigationTest
         SwingUtilities.invokeAndWait(() -> {
             FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
             panel.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
-                (patch, enabled) -> { }, plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, () -> { }));
+                (patch, enabled) -> { }, plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, 150, ignored -> { }, () -> { }));
             panel.get().updateRun(TreePatch.FALADOR.point, crop, java.util.Arrays.asList(first, second), bank, inventory, true);
         });
         SwingUtilities.invokeAndWait(() -> {
@@ -95,16 +95,39 @@ public class PanelNavigationTest
             FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
             FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
                 (patch, enabled) -> { }, plants, () -> { }, ignored -> { }, true, 50,
-                distance::set, () -> finished.set(true));
-            assertTrue(find(panel, JLabel.class).stream().anyMatch(l -> l.getText().contains("WELCOME")));
+                distance::set, 150, ignored -> { }, () -> finished.set(true));
+            assertTrue(find(panel, JLabel.class).stream().anyMatch(l -> l.getText().contains("Welcome to")));
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("3. Nearby distance")).findFirst().get().doClick();
             find(panel, JSpinner.class).get(0).setValue(25);
             assertEquals(25, distance.get());
-            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Choose patch locations")).findFirst().get().doClick();
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Back to setup")).findFirst().get().doClick();
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("2. Choose patches")).findFirst().get().doClick();
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Advanced: choose each patch")).findFirst().get().doClick();
             assertFalse(find(panel, JCheckBox.class).isEmpty());
             find(panel, JButton.class).stream().filter(b -> b.getText().equals("Setup & scan status")).findFirst().get().doClick();
             find(panel, JButton.class).stream().filter(b -> b.getText().equals("Finish setup")).findFirst().get().doClick();
             assertTrue(finished.get());
             assertTrue(find(panel, JButton.class).stream().anyMatch(b -> b.getText().equals("Settings")));
+        });
+    }
+    @Test public void recommendedPresetRequiresAnExplicitClickAndFairyRingChoice() throws Exception
+    {
+        java.util.Set<TreePatch> selectedTrees = EnumSet.noneOf(TreePatch.class);
+        java.util.Set<String> selectedOthers = new java.util.HashSet<>();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { },
+                (patch, enabled) -> { if (enabled) selectedOthers.add(patch.id); else selectedOthers.remove(patch.id); });
+            FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
+                (patch, enabled) -> { if (enabled) selectedTrees.add(patch); else selectedTrees.remove(patch); },
+                plants, () -> { }, ignored -> { }, true, 50, ignored -> { }, 150, ignored -> { }, () -> { });
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("2. Choose patches")).findFirst().get().doClick();
+            assertTrue(selectedTrees.isEmpty());
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Apply recommended")).findFirst().get().doClick();
+            assertEquals(EnumSet.of(TreePatch.LUMBRIDGE, TreePatch.VARROCK, TreePatch.FALADOR), selectedTrees);
+            assertTrue(selectedOthers.isEmpty());
+            find(panel, JCheckBox.class).stream().filter(b -> b.getText().contains("fairy ring CKS")).findFirst().get().doClick();
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Apply recommended")).findFirst().get().doClick();
+            assertEquals(Collections.singleton("CANIFIS_MUSHROOM"), selectedOthers);
         });
     }
     private static <T extends Component> List<T> find(Container parent, Class<T> type)

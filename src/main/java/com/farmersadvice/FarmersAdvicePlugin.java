@@ -79,6 +79,7 @@ public class FarmersAdvicePlugin extends Plugin
     private final Set<TreePatch> alertedPatches = EnumSet.noneOf(TreePatch.class);
     private String patchProfile;
     private int patchRefreshTicks;
+    private int adviceRecheckTicks;
 
     @Override protected void startUp()
     {
@@ -112,6 +113,9 @@ public class FarmersAdvicePlugin extends Plugin
             value -> {
                 configManager.setConfiguration(CONFIG_GROUP, "nearbyTiles", value);
                 clientThread.invokeLater(this::refreshAdvice);
+            }, maxWalkTiles(), value -> {
+                configManager.setConfiguration(CONFIG_GROUP, "maxWalkTiles", value);
+                clientThread.invokeLater(() -> { adviceKey = null; refreshAdvice(); });
             }, () -> configManager.setConfiguration(CONFIG_GROUP, "setupCompleted", true));
         navButton = NavigationButton.builder()
             .tooltip("Farmer's Advice")
@@ -192,11 +196,18 @@ public class FarmersAdvicePlugin extends Plugin
     @Subscribe public void onStatChanged(StatChanged event)
     {
         if (event.getSkill() == Skill.FARMING) refreshPanel();
+        else if (event.getSkill() == Skill.MAGIC && running) { adviceKey = null; refreshAdvice(); }
     }
 
     @Subscribe public void onGameTick(GameTick event)
     {
-        if (client.getGameState() == GameState.LOGGED_IN && ++patchRefreshTicks >= 25)
+        if (client.getGameState() != GameState.LOGGED_IN) return;
+        if (++adviceRecheckTicks >= 120 && adviceQuery == null)
+        {
+            adviceRecheckTicks = 0;
+            adviceKey = null;
+        }
+        if (++patchRefreshTicks >= 25)
         {
             patchRefreshTicks = 0;
             refreshPatchStates();
@@ -533,6 +544,13 @@ public class FarmersAdvicePlugin extends Plugin
         catch (NumberFormatException e) { return 50; }
     }
 
+    private int maxWalkTiles()
+    {
+        String value = configManager.getConfiguration(CONFIG_GROUP, "maxWalkTiles");
+        try { return Math.max(0, Math.min(1000, Integer.parseInt(value))); }
+        catch (NumberFormatException e) { return 150; }
+    }
+
     private void updateRunOptions(Set<TreePatch> trees, Set<String> other)
     {
         if (adviceTarget == null || advicePlan == null) { panel.clearRun(); return; }
@@ -557,7 +575,14 @@ public class FarmersAdvicePlugin extends Plugin
         adviceTarget = target;
         adviceLocation = advicePlan.destinations.get(target);
         adviceReachable = (WorldPoint) message.getData().get("target");
-        showAdvice(adviceLocation + " · " + advicePlan.crop.type + " patch", "Check the patch on arrival.", true);
+        int walk = ShortestPathProtocol.walkingTiles(message);
+        int limit = maxWalkTiles();
+        if (walk >= 0 && limit > 0 && walk > limit)
+            showAdvice(adviceLocation + " · " + advicePlan.crop.type + " patch",
+                "Long walk: " + walk + " tiles (limit " + limit + "). Check travel settings or choose another patch.", false);
+        else
+            showAdvice(adviceLocation + " · " + advicePlan.crop.type + " patch",
+                walk < 0 ? "Walking distance unavailable; check the route." : "About " + walk + " walking tiles. Check the patch.", true);
         refreshAdvice();
     }
 

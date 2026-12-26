@@ -71,6 +71,24 @@ public class ShortestPathProtocolTest
         ShortestPathProtocol.query("none", java.util.Collections.emptySet());
     }
 
+    @Test public void countsWalkingButDoesNotCountIdentifiedTeleports()
+    {
+        WorldPoint a = new WorldPoint(100, 100, 0), b = new WorldPoint(101, 100, 0);
+        WorldPoint c = new WorldPoint(300, 300, 0), d = new WorldPoint(301, 300, 0);
+        Map<String, Object> data = new HashMap<>();
+        data.put("path", java.util.Arrays.asList(a, b, c, d));
+        PluginMessage message = new PluginMessage("shortestpath", "result", data);
+        assertEquals(-1, ShortestPathProtocol.walkingTiles(message));
+        data.put("transports", java.util.Collections.singletonList(Map.of("origin", b, "destination", c)));
+        assertEquals(2, ShortestPathProtocol.walkingTiles(message));
+        java.util.List<WorldPoint> longWalk = new java.util.ArrayList<>();
+        for (int x = 0; x <= 300; x++) longWalk.add(new WorldPoint(x, 100, 0));
+        data.put("path", longWalk);
+        assertEquals(300, ShortestPathProtocol.walkingTiles(message));
+        data.put("path", java.util.Collections.emptyList());
+        assertEquals(-1, ShortestPathProtocol.walkingTiles(message));
+    }
+
     @Test public void explainsWhyAResultWasRejected()
     {
         Map<String, Object> data = new HashMap<>();
