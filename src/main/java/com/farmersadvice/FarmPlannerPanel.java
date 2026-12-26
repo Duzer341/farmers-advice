@@ -43,7 +43,7 @@ final class FarmPlannerPanel extends JPanel
         JPanel content = AdviceUi.column();
         content.setBorder(BorderFactory.createEmptyBorder(8, 8, 12, 8));
         JPanel suggestion = AdviceUi.card();
-        suggestion.add(AdviceUi.heading("BANK RECOMMENDATION"));
+        suggestion.add(AdviceUi.heading("AVAILABLE ITEMS"));
         AdviceUi.gap(suggestion, 5);
         suggestion.add(recommendation);
         JLabel assumptions = AdviceUi.detail("Healthy crop XP; yields vary.");
@@ -109,7 +109,7 @@ final class FarmPlannerPanel extends JPanel
         FarmCrop best = scanned ? FarmCropCatalog.best(selected, level, bank) : null;
         if (!scanned) recommendation.setText(AdviceUi.html("Open your bank to scan."));
         else if (best == null) recommendation.setText(AdviceUi.html("No eligible items found for this patch type."));
-        else recommendation.setText(AdviceUi.html("<b>" + best.name + "</b><br>" + bank.get(best.itemId) + " in bank · "
+        else recommendation.setText(AdviceUi.html("<b>" + best.name + "</b><br>" + bank.get(best.itemId) + " available · "
             + best.quantity + " per patch<br>XP score: " + best.xpScore));
     }
 

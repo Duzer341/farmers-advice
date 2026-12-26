@@ -62,7 +62,9 @@ public class FarmersAdvicePlugin extends Plugin
     private Set<WorldPoint> pendingTargets;
     private ScheduledFuture<?> routeTimeout;
     private final Map<Integer, Integer> bank = new HashMap<>();
+    private final Map<Integer, Integer> inventory = new HashMap<>();
     private boolean bankSeen;
+    private boolean inventorySeen;
     private FarmersAdvicePanel panel;
     private FarmPlannerPanel otherPanel;
     private Map<WorldPoint, FarmPatch> pendingFarmTargets;
@@ -112,6 +114,8 @@ public class FarmersAdvicePlugin extends Plugin
         clientThread.invokeLater(() -> {
             if (running && client.getGameState() == GameState.LOGGED_IN)
             {
+                ItemContainer carried = client.getItemContainer(InventoryID.INV);
+                if (carried != null) scanInventory(carried);
                 Widget bankWidget = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
                 ItemContainer container = client.getItemContainer(InventoryID.BANK);
                 if (bankWidget != null && !bankWidget.isHidden() && container != null)
@@ -131,7 +135,9 @@ public class FarmersAdvicePlugin extends Plugin
         cancelAdvice();
         toolbar.removeNavigation(navButton);
         bank.clear();
+        inventory.clear();
         bankSeen = false;
+        inventorySeen = false;
         panel = null;
         otherPanel = null;
         navButton = null;
@@ -147,7 +153,9 @@ public class FarmersAdvicePlugin extends Plugin
         if (event.getGameState() == GameState.LOGIN_SCREEN)
         {
             bank.clear();
+            inventory.clear();
             bankSeen = false;
+            inventorySeen = false;
             cancelPendingRoute();
             cancelAdvice();
             if (panel != null) panel.routeStatus("Log in and request a route.");
@@ -169,8 +177,9 @@ public class FarmersAdvicePlugin extends Plugin
 
     @Subscribe public void onItemContainerChanged(ItemContainerChanged event)
     {
-        if (event.getContainerId() == InventoryID.BANK && event.getItemContainer() != null)
-            scanBank(event.getItemContainer());
+        if (event.getItemContainer() == null) return;
+        if (event.getContainerId() == InventoryID.BANK) scanBank(event.getItemContainer());
+        else if (event.getContainerId() == InventoryID.INV) scanInventory(event.getItemContainer());
     }
 
     @Subscribe public void onStatChanged(StatChanged event)
@@ -247,7 +256,8 @@ public class FarmersAdvicePlugin extends Plugin
             nextFarmStates.put(patch.id, current);
         }
         farmStates.clear(); farmStates.putAll(nextFarmStates);
-        if (otherPanel != null) otherPanel.update(bankSeen, client.getRealSkillLevel(Skill.FARMING), bank, farmStates);
+        if (otherPanel != null) otherPanel.update(bankSeen || inventorySeen, client.getRealSkillLevel(Skill.FARMING),
+            Holdings.combined(bank, inventory), farmStates);
         refreshAdvice();
     }
 
@@ -369,25 +379,38 @@ public class FarmersAdvicePlugin extends Plugin
         refreshPanel();
     }
 
+    private void scanInventory(ItemContainer container)
+    {
+        inventory.clear();
+        inventory.putAll(Holdings.inventory(container.getItems(),
+            id -> itemManager.getItemComposition(id).getNote() != -1
+                || itemManager.getItemComposition(id).getPlaceholderTemplateId() != -1,
+            itemManager::canonicalize));
+        inventorySeen = true;
+        refreshPanel();
+    }
+
     private void refreshPanel()
     {
         if (panel == null) return;
         int level = client.getGameState() == GameState.LOGGED_IN ? client.getRealSkillLevel(Skill.FARMING) : 0;
-        int oak = bank.getOrDefault(CropRecommendation.TREES.get(0).itemId, 0);
-        int willow = bank.getOrDefault(CropRecommendation.TREES.get(1).itemId, 0);
-        CropRecommendation best = bankSeen ? CropRecommendation.best(level, bank) : null;
-        panel.update(bankSeen, level, oak, willow, best);
-        if (otherPanel != null) otherPanel.update(bankSeen, level, bank, farmStates);
+        Map<Integer, Integer> available = Holdings.combined(bank, inventory);
+        boolean seen = bankSeen || inventorySeen;
+        int oak = available.getOrDefault(CropRecommendation.TREES.get(0).itemId, 0);
+        int willow = available.getOrDefault(CropRecommendation.TREES.get(1).itemId, 0);
+        CropRecommendation best = seen ? CropRecommendation.best(level, available) : null;
+        panel.update(seen, bankSeen, level, oak, willow, best);
+        if (otherPanel != null) otherPanel.update(seen, level, available, farmStates);
         refreshAdvice();
     }
 
     private void refreshAdvice()
     {
         if (!running || panel == null) return;
-        if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null || !bankSeen)
+        if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null || (!bankSeen && !inventorySeen))
         {
             cancelAdvice();
-            panel.updateHome("Open your bank", "Scan your bank to get planting advice.", "", "", false);
+            panel.updateHome("Open your bank", "Open your bank or check your inventory for planting advice.", "", "", false);
             panel.updateAlso("Open your bank and visit patches to refresh advice.");
             return;
         }
@@ -402,17 +425,19 @@ public class FarmersAdvicePlugin extends Plugin
         for (FarmPatch patch : allFarmPatches)
             if (Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "other_" + patch.id))) other.add(patch.id);
         updateAlsoAdvice(trees, other);
-        AdvicePlan next = AdvicePlan.choose(level, bank, trees, other, patchStates, farmStates, allFarmPatches);
+        Map<Integer, Integer> available = Holdings.combined(bank, inventory);
+        AdvicePlan next = AdvicePlan.choose(level, available, trees, other, patchStates, farmStates, allFarmPatches);
         if (next == null)
         {
             cancelAdvice();
-            panel.updateHome("No planting suggestion", "No eligible bank items and enabled patches found.",
-                "Check your bank and patch settings.", "", false);
+            panel.updateHome("No planting suggestion", "No eligible items and enabled patches found.",
+                bankSeen ? "Check your bank, inventory and patch settings." : "Open your bank and check patch settings.", "", false);
             return;
         }
         WorldPoint player = client.getLocalPlayer().getWorldLocation();
         if (player == null) return;
-        String key = next.crop.itemId + ":" + bank.getOrDefault(next.crop.itemId, 0) + ":" + next.destinations.keySet() + ":" + player.getPlane()
+        String key = next.crop.itemId + ":" + bank.getOrDefault(next.crop.itemId, 0) + ":"
+            + inventory.getOrDefault(next.crop.itemId, 0) + ":" + bankSeen + ":" + next.destinations.keySet() + ":" + player.getPlane()
             + ":" + (player.getX() / 16) + ":" + (player.getY() / 16);
         advicePlan = next;
         if (key.equals(adviceKey)) return;
@@ -482,8 +507,10 @@ public class FarmersAdvicePlugin extends Plugin
     {
         if (panel == null || advicePlan == null) return;
         FarmCrop crop = advicePlan.crop;
+        String quantities = inventory.getOrDefault(crop.itemId, 0) + " in inventory · "
+            + (bankSeen ? bank.getOrDefault(crop.itemId, 0) + " in bank" : "bank not scanned");
         panel.updateHome("Plant " + crop.name, "Estimated XP score: " + crop.xpScore
-            + " · " + bank.getOrDefault(crop.itemId, 0) + " in bank", destination, message, buttonEnabled);
+            + "<br>" + quantities, destination, message, buttonEnabled);
     }
 
     private void showAdviceRoute()

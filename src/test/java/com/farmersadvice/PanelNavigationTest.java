@@ -22,7 +22,7 @@ public class PanelNavigationTest
             AtomicReference<List<FarmPatch>> routed = new AtomicReference<>();
             FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), routed::set, (patch, enabled) -> { });
             FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { }, plants, () -> { });
-            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Patch settings")).findFirst().get().doClick();
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Settings")).findFirst().get().doClick();
             List<JComboBox> selectors = find(panel, JComboBox.class);
             assertEquals(1, selectors.size());
             JComboBox selector = selectors.get(0);

@@ -1,6 +1,9 @@
 package com.farmersadvice;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
@@ -38,7 +41,7 @@ final class FarmersAdvicePanel extends PluginPanel
         JPanel content = AdviceUi.column();
         content.setBorder(BorderFactory.createEmptyBorder(8, 8, 12, 8));
         JPanel suggestion = AdviceUi.card();
-        suggestion.add(AdviceUi.heading("BANK RECOMMENDATION"));
+        suggestion.add(AdviceUi.heading("AVAILABLE ITEMS"));
         AdviceUi.gap(suggestion, 5);
         suggestion.add(advice); suggestion.add(xp); suggestion.add(status);
         AdviceUi.fullWidth(suggestion); content.add(suggestion);
@@ -91,9 +94,25 @@ final class FarmersAdvicePanel extends PluginPanel
         wrapper.add(selected);
         JPanel home = AdviceUi.column();
         home.setBorder(BorderFactory.createEmptyBorder(10, 8, 12, 8));
-        home.add(AdviceUi.heading("RECOMMENDED"));
+        JButton settings = new JButton("Settings");
+        JButton back = AdviceUi.action("Back to advice");
+        JPanel header = new JPanel(new BorderLayout(6, 0));
+        header.setBackground(new Color(32, 32, 32));
+        header.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 2, 0, new Color(217, 138, 33)),
+            BorderFactory.createEmptyBorder(6, 6, 6, 6)));
+        header.add(AdviceUi.heading("Farmer's Advice"), BorderLayout.CENTER);
+        header.add(settings, BorderLayout.EAST);
+        header.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        header.setMaximumSize(new Dimension(Integer.MAX_VALUE, header.getPreferredSize().height));
+        home.add(header);
+        AdviceUi.gap(home, 12);
+        JLabel recommended = AdviceUi.heading("RECOMMENDED");
+        recommended.setForeground(new Color(221, 171, 93));
+        home.add(recommended);
         AdviceUi.gap(home, 8);
         JPanel card = AdviceUi.card();
+        homeCrop.setFont(homeCrop.getFont().deriveFont(Font.BOLD, 14f));
         card.add(homeCrop);
         AdviceUi.gap(card, 4);
         card.add(homeDetails);
@@ -102,6 +121,8 @@ final class FarmersAdvicePanel extends PluginPanel
         AdviceUi.fullWidth(card);
         home.add(card);
         AdviceUi.gap(home, 8);
+        homeRoute.setBackground(new Color(92, 74, 48));
+        homeRoute.setForeground(Color.WHITE);
         homeRoute.setEnabled(false);
         homeRoute.addActionListener(e -> showAdviceRoute.run());
         home.add(homeRoute);
@@ -111,8 +132,6 @@ final class FarmersAdvicePanel extends PluginPanel
         AdviceUi.gap(home, 5);
         home.add(homeGrowing);
         AdviceUi.gap(home, 12);
-        JButton settings = AdviceUi.action("Patch settings");
-        JButton back = AdviceUi.action("Back to advice");
         JPanel outer = new JPanel(new BorderLayout());
         outer.add(home, BorderLayout.NORTH);
         settings.addActionListener(e -> {
@@ -127,7 +146,6 @@ final class FarmersAdvicePanel extends PluginPanel
             outer.removeAll(); outer.add(home, BorderLayout.NORTH);
             outer.revalidate(); outer.repaint();
         });
-        home.add(settings);
         add(outer, BorderLayout.NORTH);
     }
 
@@ -155,10 +173,11 @@ final class FarmersAdvicePanel extends PluginPanel
         SwingUtilities.invokeLater(() -> homeGrowing.setText(AdviceUi.html(text)));
     }
     void routeStatus(String message) { SwingUtilities.invokeLater(() -> routeStatus.setText(AdviceUi.html(message))); }
-    void update(boolean scanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
+    void update(boolean scanned, boolean bankScanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
     {
         SwingUtilities.invokeLater(() -> {
-            status.setText(AdviceUi.html(scanned ? "Bank scanned · Farming " + farmingLevel : "Open your bank to scan."));
+            status.setText(AdviceUi.html(scanned ? (bankScanned ? "Bank and inventory" : "Inventory · bank not scanned")
+                + " · Farming " + farmingLevel : "Open your bank to scan."));
             status.setToolTipText(scanned ? "Oak: " + oakCount + " · Willow: " + willowCount : null);
             advice.setText(!scanned ? "No bank scan yet" : best != null ? best.name : "No eligible saplings");
             xp.setText(AdviceUi.html(best == null ? " " : "Healthy tree XP: " + best.xp));
