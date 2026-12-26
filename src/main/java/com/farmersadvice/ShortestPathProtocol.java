@@ -9,6 +9,8 @@ import net.runelite.client.events.PluginMessage;
 
 final class ShortestPathProtocol
 {
+    // Shortest Path can resolve a blocked target to a walkable tile within this radius.
+    private static final int MAX_FALLBACK_DISTANCE = 64;
     private ShortestPathProtocol() { }
 
     static PluginMessage query(String id, Set<WorldPoint> targets)
@@ -26,7 +28,21 @@ final class ShortestPathProtocol
             || message.getData() == null || !id.equals(message.getData().get("id"))
             || !Boolean.TRUE.equals(message.getData().get("reached"))) return null;
         Object point = message.getData().get("target");
-        return point instanceof WorldPoint && candidates.contains(point) ? (WorldPoint) point : null;
+        return point instanceof WorldPoint ? matchingCandidate((WorldPoint) point, candidates) : null;
+    }
+
+    private static WorldPoint matchingCandidate(WorldPoint point, Set<WorldPoint> candidates)
+    {
+        WorldPoint match = null;
+        int best = MAX_FALLBACK_DISTANCE + 1;
+        for (WorldPoint candidate : candidates)
+        {
+            if (candidate.getPlane() != point.getPlane()) continue;
+            int distance = Math.max(Math.abs(candidate.getX() - point.getX()), Math.abs(candidate.getY() - point.getY()));
+            if (distance < best) { match = candidate; best = distance; }
+            else if (distance == best) match = null;
+        }
+        return match;
     }
 
     static PluginMessage path(WorldPoint target)
@@ -46,7 +62,7 @@ final class ShortestPathProtocol
             return "Shortest Path could not find a route (" + (reason == null ? "no reason provided" : reason) + ").";
         if (!(target instanceof WorldPoint))
             return "Shortest Path returned an invalid destination.";
-        if (!candidates.contains(target))
+        if (matchingCandidate((WorldPoint) target, candidates) == null)
             return "Shortest Path returned an unexpected destination: " + target + ".";
         return "Shortest Path returned an unexpected response.";
     }

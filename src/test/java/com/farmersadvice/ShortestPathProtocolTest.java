@@ -40,6 +40,32 @@ public class ShortestPathProtocolTest
         assertEquals(TreePatch.LUMBRIDGE.point, path.getData().get("target"));
     }
 
+    @Test public void acceptsReachableTileNearAnEnabledPatch()
+    {
+        WorldPoint nearbyVarrock = new WorldPoint(3230, 3461, 0);
+        Map<String, Object> data = new HashMap<>();
+        data.put("id", "route");
+        data.put("reached", true);
+        data.put("target", nearbyVarrock);
+        PluginMessage result = new PluginMessage("shortestpath", "result", data);
+        assertEquals(TreePatch.VARROCK.point, ShortestPathProtocol.selectedTarget(result, "route",
+            Set.of(TreePatch.VARROCK.point, TreePatch.FALADOR.point)));
+        assertNull(ShortestPathProtocol.selectedTarget(result, "route", Set.of(TreePatch.FALADOR.point)));
+        data.put("target", new WorldPoint(3230, 3461, 1));
+        assertNull(ShortestPathProtocol.selectedTarget(result, "route", Set.of(TreePatch.VARROCK.point)));
+    }
+
+    @Test public void rejectsAmbiguousFallback()
+    {
+        Map<String, Object> data = new HashMap<>();
+        data.put("id", "route");
+        data.put("reached", true);
+        data.put("target", new WorldPoint(100, 100, 0));
+        PluginMessage result = new PluginMessage("shortestpath", "result", data);
+        assertNull(ShortestPathProtocol.selectedTarget(result, "route",
+            Set.of(new WorldPoint(99, 100, 0), new WorldPoint(101, 100, 0))));
+    }
+
     @Test(expected = IllegalArgumentException.class) public void refusesAnEmptyQuery()
     {
         ShortestPathProtocol.query("none", java.util.Collections.emptySet());

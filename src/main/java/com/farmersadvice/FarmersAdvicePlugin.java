@@ -172,8 +172,9 @@ public class FarmersAdvicePlugin extends Plugin
                 return;
             }
             TreePatch patch = TreePatch.at(target);
+            WorldPoint reachable = (WorldPoint) result.get("target");
             cancelPendingRoute();
-            eventBus.post(ShortestPathProtocol.path(target));
+            eventBus.post(ShortestPathProtocol.path(reachable));
             if (panel != null) panel.routeStatus("Route requested: " + patch.label + ". Patch status is unknown.");
         });
     }
