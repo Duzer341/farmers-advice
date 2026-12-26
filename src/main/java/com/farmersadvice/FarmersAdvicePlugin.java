@@ -59,6 +59,7 @@ public class FarmersAdvicePlugin extends Plugin
     private String adviceLocation;
     private ScheduledFuture<?> adviceTimeout;
     private String pendingRoute;
+    private WorldPoint pendingAlso;
     private Set<WorldPoint> pendingTargets;
     private ScheduledFuture<?> routeTimeout;
     private final Map<Integer, Integer> bank = new HashMap<>();
@@ -105,7 +106,7 @@ public class FarmersAdvicePlugin extends Plugin
                 if (running && panel != null) panel.routeStatus("Patch choices changed. Request a new route; the previous line remains.");
                 refreshAdvice();
             });
-        }, otherPanel, () -> clientThread.invokeLater(this::showAdviceRoute));
+        }, otherPanel, () -> clientThread.invokeLater(this::showAdviceRoute), this::requestAlsoRoute);
         navButton = NavigationButton.builder()
             .tooltip("Farmer's Advice")
             .icon(ImageUtil.loadImageResource(getClass(), "/skill_icons/farming.png"))
@@ -261,6 +262,31 @@ public class FarmersAdvicePlugin extends Plugin
         refreshAdvice();
     }
 
+    private void requestAlsoRoute(WorldPoint point)
+    {
+        clientThread.invokeLater(() -> {
+            if (!running || panel == null) return;
+            cancelPendingRoute();
+            if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
+            {
+                panel.alsoRouteStatus(point, "Log in before requesting a route.");
+                return;
+            }
+            pendingAlso = point;
+            pendingTargets = java.util.Collections.singleton(point);
+            String id = "farmers-advice-also-" + UUID.randomUUID();
+            pendingRoute = id;
+            routeTimeout = executor.schedule(() -> clientThread.invokeLater(() -> {
+                if (running && id.equals(pendingRoute))
+                {
+                    cancelPendingRoute();
+                    if (panel != null) panel.alsoRouteStatus(point, "No response. Enable Shortest Path and try again.");
+                }
+            }), 20, TimeUnit.SECONDS);
+            eventBus.post(ShortestPathProtocol.query(id, pendingTargets));
+        });
+    }
+
     private void requestFarmRoute(List<FarmPatch> selection)
     {
         List<FarmPatch> snapshot = new java.util.ArrayList<>(selection);
@@ -345,17 +371,21 @@ public class FarmersAdvicePlugin extends Plugin
             {
                 String failure = ShortestPathProtocol.failureDescription(message, pendingTargets);
                 boolean isFarmRoute = pendingFarmTargets != null;
+                WorldPoint also = pendingAlso;
                 cancelPendingRoute();
-                if (isFarmRoute && otherPanel != null) otherPanel.routeStatus(failure);
+                if (also != null && panel != null) panel.alsoRouteStatus(also, failure);
+                else if (isFarmRoute && otherPanel != null) otherPanel.routeStatus(failure);
                 else if (panel != null) panel.routeStatus(failure);
                 return;
             }
             WorldPoint reachable = (WorldPoint) result.get("target");
             FarmPatch farmPatch = pendingFarmTargets == null ? null : pendingFarmTargets.get(target);
             TreePatch patch = farmPatch == null ? TreePatch.at(target) : null;
+            WorldPoint also = pendingAlso;
             cancelPendingRoute();
             eventBus.post(ShortestPathProtocol.path(reachable));
-            if (farmPatch != null && otherPanel != null) otherPanel.routeStatus("Route requested: " + farmPatch.label + ". Check access and patch status.");
+            if (also != null && panel != null) panel.alsoRouteStatus(also, "Route shown. Check the patch on arrival.");
+            else if (farmPatch != null && otherPanel != null) otherPanel.routeStatus("Route requested: " + farmPatch.label + ". Check access and patch status.");
             else if (panel != null && patch != null) panel.routeStatus("Route requested: " + patch.label + ". Check patch status.");
         });
     }
@@ -363,6 +393,7 @@ public class FarmersAdvicePlugin extends Plugin
     private void cancelPendingRoute()
     {
         pendingRoute = null;
+        pendingAlso = null;
         pendingTargets = null;
         pendingFarmTargets = null;
         if (routeTimeout != null) routeTimeout.cancel(false);
@@ -411,7 +442,7 @@ public class FarmersAdvicePlugin extends Plugin
         {
             cancelAdvice();
             panel.updateHome("Open your bank", "Open your bank or check your inventory for planting advice.", "", "", false);
-            panel.updateAlso("Open your bank and visit patches to refresh advice.");
+            panel.updateAlso("Open your bank and visit patches to refresh advice.", null);
             return;
         }
         int level = client.getRealSkillLevel(Skill.FARMING);
@@ -462,6 +493,7 @@ public class FarmersAdvicePlugin extends Plugin
     {
         long now = java.time.Instant.now().getEpochSecond();
         String growing = null;
+        WorldPoint growingPoint = null;
         for (TreePatch patch : TreePatch.values())
         {
             if (!trees.contains(patch)) continue;
@@ -469,8 +501,8 @@ public class FarmersAdvicePlugin extends Plugin
             if (state == null) continue;
             String text = patch.label + ": " + AdviceUi.patchText(state.display(now));
             if (state.state == TreePatchStatus.State.READY || state.state == TreePatchStatus.State.MAY_BE_READY)
-            { panel.updateAlso(text); return; }
-            if (growing == null && state.state == TreePatchStatus.State.GROWING) growing = text;
+            { panel.updateAlso(text, patch.point); return; }
+            if (growing == null && state.state == TreePatchStatus.State.GROWING) { growing = text; growingPoint = patch.point; }
         }
         for (FarmPatch patch : allFarmPatches)
         {
@@ -480,10 +512,10 @@ public class FarmersAdvicePlugin extends Plugin
             String text = patch.label + ": " + AdviceUi.patchText(state.display(now));
             if (state.state == FarmObservation.State.READY || state.state == FarmObservation.State.MATURE
                 || state.state == FarmObservation.State.MAY_BE_READY)
-            { panel.updateAlso(text); return; }
-            if (growing == null && state.state == FarmObservation.State.GROWING) growing = text;
+            { panel.updateAlso(text, patch.point); return; }
+            if (growing == null && state.state == FarmObservation.State.GROWING && patch.point != null) { growing = text; growingPoint = patch.point; }
         }
-        panel.updateAlso(growing == null ? "No growing or ready patches observed." : growing);
+        panel.updateAlso(growing == null ? "No growing or ready patches observed." : growing, growingPoint);
     }
 
     private void handleAdviceResult(PluginMessage message)

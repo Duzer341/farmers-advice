@@ -21,7 +21,7 @@ public class PanelNavigationTest
         SwingUtilities.invokeAndWait(() -> {
             AtomicReference<List<FarmPatch>> routed = new AtomicReference<>();
             FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), routed::set, (patch, enabled) -> { });
-            FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { }, plants, () -> { });
+            FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { }, plants, () -> { }, ignored -> { });
             find(panel, JButton.class).stream().filter(b -> b.getText().equals("Settings")).findFirst().get().doClick();
             List<JComboBox> selectors = find(panel, JComboBox.class);
             assertEquals(1, selectors.size());
@@ -38,6 +38,30 @@ public class PanelNavigationTest
             selector.setSelectedItem(FarmType.HERB);
             JCheckBox restored = find(panel, JCheckBox.class).stream().filter(b -> b.getText().equals(location)).findFirst().get();
             assertTrue(restored.isSelected());
+        });
+    }
+    @Test public void alsoCardRoutesToItsOwnPatch() throws Exception
+    {
+        AtomicReference<net.runelite.api.coords.WorldPoint> routed = new AtomicReference<>();
+        AtomicReference<FarmersAdvicePanel> panel = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            panel.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
+                (patch, enabled) -> { }, plants, () -> { }, routed::set));
+            panel.get().updateAlso("Lumbridge: Oak ready", TreePatch.LUMBRIDGE.point);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            JButton card = find(panel.get(), JButton.class).stream()
+                .filter(b -> b.getText().contains("Lumbridge: Oak ready")).findFirst().get();
+            assertTrue(card.isEnabled());
+            card.doClick();
+            assertEquals(TreePatch.LUMBRIDGE.point, routed.get());
+            panel.get().updateAlso("No growing or ready patches observed.", null);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            JButton card = find(panel.get(), JButton.class).stream()
+                .filter(b -> b.getText().contains("No growing or ready patches observed.")).findFirst().get();
+            assertFalse(card.isEnabled());
         });
     }
     private static <T extends Component> List<T> find(Container parent, Class<T> type)

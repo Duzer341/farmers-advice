@@ -18,6 +18,7 @@ import javax.swing.JPanel;
 import javax.swing.JComboBox;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.PluginPanel;
+import net.runelite.api.coords.WorldPoint;
 
 final class FarmersAdvicePanel extends PluginPanel
 {
@@ -26,7 +27,10 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel homeDetails = AdviceUi.detail("Open your bank to get advice.");
     private final JLabel homeDestination = AdviceUi.detail(" ");
     private final JLabel homeMessage = AdviceUi.detail(" ");
-    private final JLabel homeGrowing = AdviceUi.detail("No known growing trees.");
+    private final JButton homeGrowing = AdviceUi.action("No growing or ready patches observed.");
+    private final JLabel alsoStatus = AdviceUi.detail(" ");
+    private WorldPoint alsoPoint;
+    private WorldPoint selectedAlso;
     private final JButton homeRoute = AdviceUi.action("Show route");
     private final JLabel status = AdviceUi.detail("Open your bank to scan.");
     private final JLabel advice = AdviceUi.heading("No bank scan yet");
@@ -36,7 +40,7 @@ final class FarmersAdvicePanel extends PluginPanel
     private final Map<TreePatch, JLabel> patchStates = new EnumMap<>(TreePatch.class);
 
     FarmersAdvicePanel(Set<TreePatch> enabled, Consumer<Set<TreePatch>> route,
-        BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants, Runnable showAdviceRoute)
+        BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants, Runnable showAdviceRoute, Consumer<WorldPoint> showAlsoRoute)
     {
         setLayout(new BorderLayout());
         JPanel content = AdviceUi.column();
@@ -102,6 +106,17 @@ final class FarmersAdvicePanel extends PluginPanel
         homeDestination.setForeground(Color.WHITE);
         homeMessage.setFont(bodyFont);
         homeGrowing.setFont(bodyFont);
+        homeGrowing.setHorizontalAlignment(JButton.LEFT);
+        homeGrowing.setBackground(new Color(45, 45, 45));
+        homeGrowing.setForeground(Color.WHITE);
+        homeGrowing.setEnabled(false);
+        homeGrowing.addActionListener(e -> {
+            if (alsoPoint == null) return;
+            selectedAlso = alsoPoint;
+            updateAlsoSelection();
+            alsoStatus.setText(homeHtml("Finding route…"));
+            showAlsoRoute.accept(alsoPoint);
+        });
         JButton settings = new JButton("Settings");
         JButton back = AdviceUi.action("Back to advice");
         JPanel header = new JPanel(new BorderLayout(6, 0));
@@ -139,7 +154,7 @@ final class FarmersAdvicePanel extends PluginPanel
         homeRoute.setBackground(new Color(92, 74, 48));
         homeRoute.setForeground(Color.WHITE);
         homeRoute.setEnabled(false);
-        homeRoute.addActionListener(e -> showAdviceRoute.run());
+        homeRoute.addActionListener(e -> { selectedAlso = null; updateAlsoSelection(); showAdviceRoute.run(); });
         home.add(homeRoute);
         home.add(homeMessage);
         AdviceUi.gap(home, 14);
@@ -150,6 +165,7 @@ final class FarmersAdvicePanel extends PluginPanel
         JPanel alsoCard = AdviceUi.card();
         alsoCard.setBorder(BorderFactory.createEmptyBorder(9, 9, 9, 9));
         alsoCard.add(homeGrowing);
+        alsoCard.add(alsoStatus);
         AdviceUi.fullWidth(alsoCard);
         home.add(alsoCard);
         AdviceUi.gap(home, 12);
@@ -196,9 +212,33 @@ final class FarmersAdvicePanel extends PluginPanel
         }));
 
     }
-    void updateAlso(String text)
+    void updateAlso(String text, WorldPoint point)
     {
-        SwingUtilities.invokeLater(() -> homeGrowing.setText(homeHtml(text)));
+        SwingUtilities.invokeLater(() -> {
+            if (!java.util.Objects.equals(alsoPoint, point)) {
+                selectedAlso = null;
+                alsoStatus.setText(homeHtml(" "));
+            }
+            alsoPoint = point;
+            homeGrowing.setText(homeHtml(text + (point == null ? "" : "<br><b>Click to show route</b>")));
+            homeGrowing.setEnabled(point != null);
+            updateAlsoSelection();
+            homeGrowing.setMaximumSize(new Dimension(Integer.MAX_VALUE, homeGrowing.getPreferredSize().height));
+            homeGrowing.revalidate();
+        });
+    }
+    private void updateAlsoSelection()
+    {
+        boolean selected = alsoPoint != null && alsoPoint.equals(selectedAlso);
+        homeGrowing.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(selected ? new Color(221, 171, 93) : new Color(65, 65, 65), selected ? 2 : 1),
+            BorderFactory.createEmptyBorder(6, 6, 6, 6)));
+    }
+    void alsoRouteStatus(WorldPoint point, String text)
+    {
+        SwingUtilities.invokeLater(() -> {
+            if (point != null && point.equals(selectedAlso)) alsoStatus.setText(homeHtml(text));
+        });
     }
     void routeStatus(String message) { SwingUtilities.invokeLater(() -> routeStatus.setText(AdviceUi.html(message))); }
     void update(boolean scanned, boolean bankScanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
