@@ -29,8 +29,12 @@ import net.runelite.api.coords.WorldPoint;
 
 final class FarmersAdvicePanel extends PluginPanel
 {
+    private final JLabel setupStorageCheck = new JLabel();
+    private final JLabel setupLocationsCheck = new JLabel();
+    private final JLabel setupTravelCheck = new JLabel();
     private final JLabel setupScanStatus = AdviceUi.detail("Inventory: not scanned<br>Bank: not scanned");
     private int nearbyTiles = 50;
+    private int lastWrapWidth = -1;
     private final JLabel homeRecommendationHeading = AdviceUi.heading("RECOMMENDED");
     private final JLabel homeCrop = AdviceUi.heading("Open your bank");
     private final JLabel homeReason = AdviceUi.detail("Best available XP estimate");
@@ -62,7 +66,8 @@ final class FarmersAdvicePanel extends PluginPanel
 
     FarmersAdvicePanel(Set<TreePatch> enabled, Consumer<Set<TreePatch>> route,
         BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants, Runnable showAdviceRoute, Consumer<WorldPoint> showAlsoRoute,
-        boolean firstSetup, int initialNearbyTiles, IntConsumer changeNearby, int initialMaxWalk, IntConsumer changeMaxWalk, Runnable finishSetup)
+        boolean firstSetup, int initialNearbyTiles, IntConsumer changeNearby, int initialMaxWalk, IntConsumer changeMaxWalk, boolean locationsDone, boolean travelDone,
+        Consumer<String> finishStep, Runnable finishSetup)
     {
         runRoute = showAlsoRoute;
         nearbyTiles = initialNearbyTiles;
@@ -225,42 +230,56 @@ final class FarmersAdvicePanel extends PluginPanel
         AdviceUi.fullWidth(welcome);
         setupPage.add(welcome);
         AdviceUi.gap(setupPage, 10);
-        setupPage.add(AdviceUi.detail("Choose a step to get started. You can change your choices later."));
+        setupPage.add(responsiveText(setupPage, "Choose a step to get started. You can change your choices later."));
         AdviceUi.gap(setupPage, 8);
         JButton storageStep = AdviceUi.action("1. Scan storage");
         JButton locationsStep = AdviceUi.action("2. Choose patches");
         JButton distanceStep = AdviceUi.action("3. Nearby distance");
         JButton done = AdviceUi.action("Finish setup");
         JButton skip = AdviceUi.action("Remind me next time");
-        setupPage.add(storageStep); AdviceUi.gap(setupPage, 5);
-        setupPage.add(locationsStep); AdviceUi.gap(setupPage, 5);
-        setupPage.add(distanceStep); AdviceUi.gap(setupPage, 10);
+        setStepStatus(setupStorageCheck, false);
+        setStepStatus(setupLocationsCheck, locationsDone);
+        setStepStatus(setupTravelCheck, travelDone);
+        setupPage.add(setupStep(storageStep, setupStorageCheck)); AdviceUi.gap(setupPage, 5);
+        setupPage.add(setupStep(locationsStep, setupLocationsCheck)); AdviceUi.gap(setupPage, 5);
+        setupPage.add(setupStep(distanceStep, setupTravelCheck)); AdviceUi.gap(setupPage, 10);
         setupPage.add(done); setupPage.add(skip);
 
         storagePage.add(AdviceUi.heading("1. SCAN STORAGE"));
         AdviceUi.gap(storagePage, 8);
         storagePage.add(setupScanStatus);
-        storagePage.add(AdviceUi.detail("Open your bank in game to scan it. Inventory updates while you play."));
+        storagePage.add(responsiveText(storagePage, "Open your bank in game to scan it. Inventory updates while you play."));
         AdviceUi.gap(storagePage, 6);
-        storagePage.add(AdviceUi.detail("Seed vault: not supported yet."));
-        storagePage.add(AdviceUi.detail("Patch status: enable Time Tracking and visit each patch."));
+        storagePage.add(responsiveText(storagePage, "Seed vault: not supported yet."));
+        storagePage.add(responsiveText(storagePage, "Patch status: enable Time Tracking and visit each patch."));
         JButton storageBack = AdviceUi.action("Back to setup");
         storagePage.add(storageBack);
 
         locationsPage.add(AdviceUi.heading("2. CHOOSE PATCHES"));
         AdviceUi.gap(locationsPage, 8);
-        locationsPage.add(AdviceUi.detail("Recommended: Lumbridge, Varrock and Falador tree patches near standard teleports."));
-        JCheckBox fairyRings = new JCheckBox("Include Canifis mushroom · fairy ring CKS");
+        JLabel recommendedLabel = AdviceUi.heading("RECOMMENDED");
+        recommendedLabel.setForeground(new Color(221, 171, 93));
+        locationsPage.add(recommendedLabel);
+        locationsPage.add(responsiveText(locationsPage, "Tree patches: Lumbridge, Varrock and Falador."));
+        AdviceUi.gap(locationsPage, 5);
+        JCheckBox fairyRings = new JCheckBox();
         fairyRings.setOpaque(false); fairyRings.setForeground(Color.WHITE);
+        fairyRings.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        wrapCheckbox(locationsPage, fairyRings, "Add Canifis mushroom<br>(fairy ring CKS)");
+        fairyRings.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
         locationsPage.add(fairyRings);
-        locationsPage.add(AdviceUi.detail("Fairy rings and Canifis require access. Configure available transports in Shortest Path. Routes are rechecked while you play."));
-        locationsPage.add(AdviceUi.detail("Applying replaces your current patch choices. Adjust them any time in Advanced."));
+        AdviceUi.gap(locationsPage, 5);
+        locationsPage.add(responsiveText(locationsPage, "Requires access to the locations and teleports. Set up transports in Shortest Path."));
+        AdviceUi.gap(locationsPage, 5);
+        locationsPage.add(responsiveText(locationsPage, "Applying recommended replaces your current patch choices."));
+        AdviceUi.gap(locationsPage, 8);
         JButton applyRecommended = AdviceUi.action("Apply recommended");
-        JButton advanced = AdviceUi.action("Advanced: choose each patch");
+        JButton advanced = AdviceUi.action("Advanced: choose patches");
         JButton locationsBack = AdviceUi.action("Back to setup");
         JLabel presetStatus = AdviceUi.detail(" ");
         locationsPage.add(applyRecommended); locationsPage.add(presetStatus);
-        locationsPage.add(advanced); locationsPage.add(locationsBack);
+        AdviceUi.gap(locationsPage, 6);
+        locationsPage.add(advanced); AdviceUi.gap(locationsPage, 6); locationsPage.add(locationsBack);
         applyRecommended.addActionListener(e -> {
             Set<TreePatch> defaults = EnumSet.of(TreePatch.LUMBRIDGE, TreePatch.VARROCK, TreePatch.FALADOR);
             boxes.forEach((patch, box) -> {
@@ -270,11 +289,13 @@ final class FarmersAdvicePanel extends PluginPanel
             Set<String> others = new HashSet<>();
             if (fairyRings.isSelected()) others.add("CANIFIS_MUSHROOM");
             otherPlants.applyPreset(others);
-            presetStatus.setText(homeHtml("Recommended locations applied. Review access in Advanced."));
+            setStepStatus(setupLocationsCheck, true);
+            finishStep.accept("locations");
+            presetStatus.setText(homeHtml("Saved. Review access in Advanced."));
         });
 
         distancePage.add(AdviceUi.heading("3. NEARBY DISTANCE"));
-        distancePage.add(AdviceUi.detail("Maximum map tiles between patches. Walking distance can be longer."));
+        distancePage.add(responsiveText(distancePage, "Maximum map tiles between patches. Walking distance can be longer."));
         JSpinner distance = new JSpinner(new SpinnerNumberModel(initialNearbyTiles, 1, 250, 5));
         AdviceUi.fullWidth(distance);
         distance.addChangeListener(e -> {
@@ -285,16 +306,18 @@ final class FarmersAdvicePanel extends PluginPanel
         distancePage.add(distance);
         AdviceUi.gap(distancePage, 8);
         distancePage.add(AdviceUi.heading("MAX WALK FOR ADVICE"));
-        distancePage.add(AdviceUi.detail("Maximum walking tiles in a suggested route. Set 0 for no limit. The limit only applies when Shortest Path reports its route."));
+        distancePage.add(responsiveText(distancePage, "Maximum walking tiles in a suggested route. Set 0 for no limit. The limit only applies when Shortest Path reports its route."));
         JSpinner maxWalk = new JSpinner(new SpinnerNumberModel(initialMaxWalk, 0, 1000, 25));
         AdviceUi.fullWidth(maxWalk);
         maxWalk.addChangeListener(e -> changeMaxWalk.accept((Integer) maxWalk.getValue()));
         distancePage.add(maxWalk);
-        JButton distanceBack = AdviceUi.action("Back to setup");
+        JButton distanceBack = AdviceUi.action("Save and return to setup");
         distancePage.add(distanceBack);
 
         JButton openSetup = AdviceUi.action("Setup & scan status");
-        settingsPage.add(back); settingsPage.add(openSetup); settingsPage.add(wrapper);
+        JButton doneChoosing = AdviceUi.action("Save choices and return");
+        doneChoosing.setVisible(false);
+        settingsPage.add(back); settingsPage.add(openSetup); settingsPage.add(doneChoosing); settingsPage.add(wrapper);
         Consumer<JPanel> showPage = page -> {
             outer.removeAll(); outer.add(page, BorderLayout.NORTH);
             outer.revalidate(); outer.repaint();
@@ -302,25 +325,94 @@ final class FarmersAdvicePanel extends PluginPanel
         Runnable showHome = () -> showPage.accept(home);
         Runnable showSetup = () -> showPage.accept(setupPage);
         Runnable showSettings = () -> showPage.accept(settingsPage);
-        settings.addActionListener(e -> showSettings.run());
+        settings.addActionListener(e -> { doneChoosing.setVisible(false); showSettings.run(); });
         storageStep.addActionListener(e -> showPage.accept(storagePage));
         locationsStep.addActionListener(e -> showPage.accept(locationsPage));
         distanceStep.addActionListener(e -> showPage.accept(distancePage));
         storageBack.addActionListener(e -> showSetup.run());
         locationsBack.addActionListener(e -> showSetup.run());
-        distanceBack.addActionListener(e -> showSetup.run());
-        advanced.addActionListener(e -> showSettings.run());
+        distanceBack.addActionListener(e -> { setStepStatus(setupTravelCheck, true); finishStep.accept("travel"); showSetup.run(); });
+        advanced.addActionListener(e -> { doneChoosing.setVisible(true); showSettings.run(); });
+        doneChoosing.addActionListener(e -> { setStepStatus(setupLocationsCheck, true); finishStep.accept("locations"); doneChoosing.setVisible(false); showSetup.run(); });
         openSetup.addActionListener(e -> showSetup.run());
         back.addActionListener(e -> showHome.run());
         done.addActionListener(e -> { finishSetup.run(); showHome.run(); });
         skip.addActionListener(e -> showHome.run());
         if (firstSetup) showSetup.run(); else showHome.run();
         add(outer, BorderLayout.NORTH);
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentResized(java.awt.event.ComponentEvent event) { rewrapHome(); }
+        });
     }
 
-    private static String homeHtml(String text)
+    private static JPanel setupStep(JButton button, JLabel status)
     {
-        return "<html><p width='140'>" + text + "</p></html>";
+        JPanel row = new JPanel(new BorderLayout(4, 0)) {
+            @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+        };
+        row.setOpaque(false); row.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        row.add(button, BorderLayout.CENTER); row.add(status, BorderLayout.EAST);
+        return row;
+    }
+    private static void setStepStatus(JLabel label, boolean complete)
+    {
+        label.setText(complete ? "✓" : "○");
+        label.setForeground(complete ? new Color(100, 205, 125) : AdviceUi.MUTED);
+        label.setToolTipText(complete ? "Complete" : "Not completed");
+    }
+    private static JLabel responsiveText(JPanel page, String text)
+    {
+        JLabel label = AdviceUi.detail(text);
+        label.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        Runnable update = () -> {
+            int width = Math.max(40, page.getWidth() > 0 ? page.getWidth() - 24 : 155);
+            String wrapped = "<html><p width='" + width + "'>" + text + "</p></html>";
+            if (!wrapped.equals(label.getText())) { label.setText(wrapped); label.revalidate(); }
+        };
+        page.addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentResized(java.awt.event.ComponentEvent event) { update.run(); }
+        });
+        update.run();
+        return label;
+    }
+    private static void wrapCheckbox(JPanel page, JCheckBox box, String text)
+    {
+        Runnable update = () -> {
+            int width = Math.max(40, page.getWidth() > 0 ? page.getWidth() - 44 : 135);
+            String wrapped = "<html><p width='" + width + "'>" + text + "</p></html>";
+            if (!wrapped.equals(box.getText())) { box.setText(wrapped); box.revalidate(); }
+        };
+        page.addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentResized(java.awt.event.ComponentEvent event) { update.run(); }
+        });
+        update.run();
+    }
+    private int homeTextWidth()
+    {
+        return getWidth() > 0 ? Math.max(40, getWidth() - 60) : 140;
+    }
+    private String homeHtml(String text)
+    {
+        return "<html><p width='" + homeTextWidth() + "'>" + text + "</p></html>";
+    }
+    private void rewrapHome()
+    {
+        int width = homeTextWidth();
+        if (width == lastWrapWidth) return;
+        lastWrapWidth = width;
+        for (JLabel label : new JLabel[]{homeCrop, homeReason, homeDetails, homeDestination, homeMessage, packing, runRouteStatus, alsoStatus})
+        {
+            String text = label.getText();
+            if (text != null && text.startsWith("<html>"))
+                label.setText(text.replaceFirst("<p width='[0-9]+'", "<p width='" + width + "'"));
+        }
+        String growing = homeGrowing.getText();
+        if (growing != null && growing.startsWith("<html>"))
+        {
+            homeGrowing.setText(growing.replaceFirst("<p width='[0-9]+'", "<p width='" + width + "'"));
+            homeGrowing.setMaximumSize(new Dimension(Integer.MAX_VALUE, homeGrowing.getPreferredSize().height));
+        }
+        rebuildRunRows();
     }
 
     void updateHome(String crop, String details, String destination, String message, boolean routeReady)
@@ -462,6 +554,7 @@ final class FarmersAdvicePanel extends PluginPanel
     void update(boolean scanned, boolean inventoryScanned, boolean bankScanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
     {
         SwingUtilities.invokeLater(() -> {
+            setStepStatus(setupStorageCheck, inventoryScanned && bankScanned);
             setupScanStatus.setText(AdviceUi.html("Inventory: " + (inventoryScanned ? "scanned this session" : "not scanned")
                 + "<br>Bank: " + (bankScanned ? "scanned this session" : "not scanned")));
             status.setText(AdviceUi.html(scanned ? (bankScanned ? "Bank and inventory" : "Inventory · bank not scanned")

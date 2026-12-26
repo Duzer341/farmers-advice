@@ -116,7 +116,10 @@ public class FarmersAdvicePlugin extends Plugin
             }, maxWalkTiles(), value -> {
                 configManager.setConfiguration(CONFIG_GROUP, "maxWalkTiles", value);
                 clientThread.invokeLater(() -> { adviceKey = null; refreshAdvice(); });
-            }, () -> configManager.setConfiguration(CONFIG_GROUP, "setupCompleted", true));
+            }, Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "setupLocationsDone")),
+            Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "setupTravelDone")),
+            step -> configManager.setConfiguration(CONFIG_GROUP, "setup" + ("locations".equals(step) ? "Locations" : "Travel") + "Done", true),
+            () -> configManager.setConfiguration(CONFIG_GROUP, "setupCompleted", true));
         navButton = NavigationButton.builder()
             .tooltip("Farmer's Advice")
             .icon(ImageUtil.loadImageResource(getClass(), "/skill_icons/farming.png"))
