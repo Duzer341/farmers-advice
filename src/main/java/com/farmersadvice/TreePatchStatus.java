@@ -38,14 +38,14 @@ final class TreePatchStatus
             long observed = Long.parseLong(parts[1]);
             if (observed <= 0 || observed > now + 30) return unknown();
             if (value >= 0 && value <= 2) return new TreePatchStatus(State.WEEDS, "", observed, 0);
-            if (value >= 3 && value <= 7) return new TreePatchStatus(State.EMPTY, "", observed, 0);
-            if ((value >= 63 && value <= 72) || (value >= 78 && value <= 79)
+            if (value == 3) return new TreePatchStatus(State.EMPTY, "", observed, 0);
+            if ((value >= 4 && value <= 7) || (value >= 63 && value <= 72) || (value >= 78 && value <= 79)
                 || (value >= 87 && value <= 88) || (value >= 98 && value <= 99)
                 || (value >= 111 && value <= 112) || (value >= 126 && value <= 136)
                 || (value >= 142 && value <= 143) || (value >= 151 && value <= 152)
                 || (value >= 162 && value <= 163) || (value >= 175 && value <= 176)
                 || (value >= 190 && value <= 191) || (value >= 198 && value <= 255))
-                return new TreePatchStatus(State.EMPTY, "", observed, 0);
+                return new TreePatchStatus(State.WEEDS, "", observed, 0);
             for (TreeKind kind : TreeKind.values())
             {
                 if (value >= kind.start && value < kind.ready)

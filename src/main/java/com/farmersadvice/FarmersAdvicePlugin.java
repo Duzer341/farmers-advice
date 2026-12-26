@@ -9,6 +9,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.Map;
+import java.util.List;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import com.farmersadvice.tracking.FarmObservation;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
@@ -54,6 +58,11 @@ public class FarmersAdvicePlugin extends Plugin
     private final Map<Integer, Integer> bank = new HashMap<>();
     private boolean bankSeen;
     private FarmersAdvicePanel panel;
+    private FarmPlannerPanel otherPanel;
+    private Map<WorldPoint, FarmPatch> pendingFarmTargets;
+    private final List<FarmPatch> allFarmPatches = FarmPatch.all();
+    private final Map<String, FarmObservation> farmStates = new HashMap<>();
+    private final Set<String> alertedFarmPatches = new HashSet<>();
     private NavigationButton navButton;
     private volatile boolean running;
     private final Map<TreePatch, TreePatchStatus> patchStates = new EnumMap<>(TreePatch.class);
@@ -70,13 +79,23 @@ public class FarmersAdvicePlugin extends Plugin
             String value = configManager.getConfiguration(CONFIG_GROUP, "patch_" + patch.name());
             if (value == null ? patch.defaultEnabled : Boolean.parseBoolean(value)) enabled.add(patch);
         }
+        Map<String, Boolean> otherEnabled = new HashMap<>();
+        for (FarmPatch patch : allFarmPatches)
+            otherEnabled.put(patch.id, Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "other_" + patch.id)));
+        otherPanel = new FarmPlannerPanel(otherEnabled, this::requestFarmRoute, (patch, selected) -> {
+            configManager.setConfiguration(CONFIG_GROUP, "other_" + patch.id, selected);
+            clientThread.invokeLater(() -> {
+                cancelPendingRoute();
+                if (running && otherPanel != null) otherPanel.routeStatus("Choices changed. Request a new route.");
+            });
+        });
         panel = new FarmersAdvicePanel(enabled, this::requestRoute, (patch, selected) -> {
             configManager.setConfiguration(CONFIG_GROUP, "patch_" + patch.name(), selected);
             clientThread.invokeLater(() -> {
                 cancelPendingRoute();
                 if (running && panel != null) panel.routeStatus("Patch choices changed. Request a new route; the previous line remains.");
             });
-        });
+        }, otherPanel);
         navButton = NavigationButton.builder()
             .tooltip("Farmer's Advice")
             .icon(ImageUtil.loadImageResource(getClass(), "/skill_icons/farming.png"))
@@ -105,9 +124,12 @@ public class FarmersAdvicePlugin extends Plugin
         bank.clear();
         bankSeen = false;
         panel = null;
+        otherPanel = null;
         navButton = null;
         patchStates.clear();
         alertedPatches.clear();
+        farmStates.clear();
+        alertedFarmPatches.clear();
         patchProfile = null;
     }
 
@@ -123,6 +145,9 @@ public class FarmersAdvicePlugin extends Plugin
             patchProfile = null;
             patchStates.clear();
             alertedPatches.clear();
+            farmStates.clear();
+            alertedFarmPatches.clear();
+            if (otherPanel != null) otherPanel.update(false, 0, java.util.Collections.emptyMap(), farmStates);
             if (panel != null)
             {
                 Map<TreePatch, TreePatchStatus> unknown = new EnumMap<>(TreePatch.class);
@@ -161,6 +186,8 @@ public class FarmersAdvicePlugin extends Plugin
         {
             patchStates.clear();
             alertedPatches.clear();
+            farmStates.clear();
+            alertedFarmPatches.clear();
             patchProfile = profile;
         }
         long now = java.time.Instant.now().getEpochSecond();
@@ -190,6 +217,58 @@ public class FarmersAdvicePlugin extends Plugin
         patchStates.clear();
         patchStates.putAll(updated);
         panel.updatePatchStates(updated, now);
+        Map<String, FarmObservation> nextFarmStates = new HashMap<>();
+        for (FarmPatch patch : allFarmPatches)
+        {
+            FarmObservation previous = farmStates.get(patch.id);
+            FarmObservation current = FarmObservation.read(patch.type.implementation,
+                configManager.getRSProfileConfiguration("timetracking", patch.trackingKey()), now, estimateAllowed, previous);
+            if (previous != null && (!previous.crop.equals(current.crop)
+                || current.state == FarmObservation.State.EMPTY || current.state == FarmObservation.State.WEEDS
+                || current.state == FarmObservation.State.DEAD)) alertedFarmPatches.remove(patch.id);
+            if (previous != null && previous.state == FarmObservation.State.GROWING
+                && previous.crop.equals(current.crop) && !alertedFarmPatches.contains(patch.id)
+                && (current.state == FarmObservation.State.MAY_BE_READY || current.state == FarmObservation.State.READY
+                    || current.state == FarmObservation.State.MATURE))
+            {
+                notifier.notify("Farmer's Advice: " + patch.label + " " + current.crop + " may be ready. Check the patch.");
+                alertedFarmPatches.add(patch.id);
+            }
+            nextFarmStates.put(patch.id, current);
+        }
+        farmStates.clear(); farmStates.putAll(nextFarmStates);
+        if (otherPanel != null) otherPanel.update(bankSeen, client.getRealSkillLevel(Skill.FARMING), bank, farmStates);
+    }
+
+    private void requestFarmRoute(List<FarmPatch> selection)
+    {
+        List<FarmPatch> snapshot = new java.util.ArrayList<>(selection);
+        clientThread.invokeLater(() -> {
+            if (!running || otherPanel == null) return;
+            cancelPendingRoute();
+            if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
+            {
+                otherPanel.routeStatus("Log in before requesting a route."); return;
+            }
+            Map<WorldPoint, FarmPatch> destinations = new LinkedHashMap<>();
+            for (FarmPatch patch : snapshot) if (patch.point != null) destinations.putIfAbsent(patch.point, patch);
+            if (destinations.isEmpty())
+            {
+                otherPanel.routeStatus("Enable at least one mapped location you can access."); return;
+            }
+            pendingFarmTargets = destinations;
+            pendingTargets = new HashSet<>(destinations.keySet());
+            String id = "farmers-advice-" + UUID.randomUUID(); pendingRoute = id;
+            otherPanel.routeStatus("Asking Shortest Path for the closest enabled patch…");
+            routeTimeout = executor.schedule(() -> clientThread.invokeLater(() -> {
+                if (running && id.equals(pendingRoute))
+                {
+                    cancelPendingRoute();
+                    if (otherPanel != null) otherPanel.routeStatus("No response. Enable Shortest Path and try again.");
+                }
+            }), 20, TimeUnit.SECONDS);
+            eventBus.post(ShortestPathProtocol.query(id, pendingTargets));
+        });
     }
 
 
@@ -238,15 +317,19 @@ public class FarmersAdvicePlugin extends Plugin
             if (target == null)
             {
                 String failure = ShortestPathProtocol.failureDescription(message, pendingTargets);
+                boolean isFarmRoute = pendingFarmTargets != null;
                 cancelPendingRoute();
-                if (panel != null) panel.routeStatus(failure);
+                if (isFarmRoute && otherPanel != null) otherPanel.routeStatus(failure);
+                else if (panel != null) panel.routeStatus(failure);
                 return;
             }
-            TreePatch patch = TreePatch.at(target);
             WorldPoint reachable = (WorldPoint) result.get("target");
+            FarmPatch farmPatch = pendingFarmTargets == null ? null : pendingFarmTargets.get(target);
+            TreePatch patch = farmPatch == null ? TreePatch.at(target) : null;
             cancelPendingRoute();
             eventBus.post(ShortestPathProtocol.path(reachable));
-            if (panel != null) panel.routeStatus("Route requested: " + patch.label + ". Patch status is unknown.");
+            if (farmPatch != null && otherPanel != null) otherPanel.routeStatus("Route requested: " + farmPatch.label + ". Check access and patch status.");
+            else if (panel != null && patch != null) panel.routeStatus("Route requested: " + patch.label + ". Check patch status.");
         });
     }
 
@@ -254,6 +337,7 @@ public class FarmersAdvicePlugin extends Plugin
     {
         pendingRoute = null;
         pendingTargets = null;
+        pendingFarmTargets = null;
         if (routeTimeout != null) routeTimeout.cancel(false);
         routeTimeout = null;
     }
@@ -276,5 +360,6 @@ public class FarmersAdvicePlugin extends Plugin
         int willow = bank.getOrDefault(CropRecommendation.TREES.get(1).itemId, 0);
         CropRecommendation best = bankSeen ? CropRecommendation.best(level, bank) : null;
         panel.update(bankSeen, level, oak, willow, best);
+        if (otherPanel != null) otherPanel.update(bankSeen, level, bank, farmStates);
     }
 }

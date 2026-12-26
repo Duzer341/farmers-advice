@@ -16,6 +16,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import javax.swing.JTabbedPane;
 import net.runelite.client.ui.PluginPanel;
 
 final class FarmersAdvicePanel extends PluginPanel
@@ -31,7 +32,7 @@ final class FarmersAdvicePanel extends PluginPanel
     private final Map<TreePatch, JLabel> patchStates = new EnumMap<>(TreePatch.class);
 
     FarmersAdvicePanel(Set<TreePatch> enabled, Consumer<Set<TreePatch>> route,
-        BiConsumer<TreePatch, Boolean> onChange)
+        BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants)
     {
         setLayout(new BorderLayout());
         JPanel content = new JPanel();
@@ -44,7 +45,7 @@ final class FarmersAdvicePanel extends PluginPanel
         content.add(status); content.add(level); content.add(oak); content.add(willow);
         content.add(Box.createVerticalStrut(8));
         content.add(new JLabel("Tree patch recommendation")); content.add(advice); content.add(xp);
-        content.add(new JLabel("Oak and willow only for now."));
+        content.add(new JLabel("Regular tree saplings only."));
         content.add(Box.createVerticalStrut(12));
         content.add(new JLabel("Enabled tree patches"));
         for (TreePatch patch : TreePatch.values())
@@ -69,7 +70,10 @@ final class FarmersAdvicePanel extends PluginPanel
         content.add(find);
         content.add(routeStatus);
         content.add(new JLabel("<html>Times are estimates; disease can delay growth. Check patch access yourself.</html>"));
-        add(content, BorderLayout.NORTH);
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Trees", content);
+        tabs.addTab("Other plants", otherPlants);
+        add(tabs, BorderLayout.NORTH);
     }
 
     void updatePatchStates(Map<TreePatch, TreePatchStatus> states, long now)
@@ -92,8 +96,7 @@ final class FarmersAdvicePanel extends PluginPanel
             willow.setText("Willow saplings: " + (scanned ? Integer.toString(willowCount) : "--"));
             if (!scanned) advice.setText("Open your bank to begin.");
             else if (best != null) advice.setText(best.name);
-            else if (oakCount > 0 || willowCount > 0) advice.setText("Farming level too low.");
-            else advice.setText("No supported saplings found.");
+            else advice.setText("No eligible tree saplings found.");
             xp.setText(best == null ? " " : "Healthy tree XP: " + best.xp);
         });
     }

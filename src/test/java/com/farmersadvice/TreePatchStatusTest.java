@@ -12,6 +12,7 @@ public class TreePatchStatusTest
         assertEquals(TreePatchStatus.State.UNKNOWN, TreePatchStatus.read(null, NOW, true).state);
         assertEquals(TreePatchStatus.State.WEEDS, TreePatchStatus.read("1:" + NOW, NOW, true).state);
         assertEquals(TreePatchStatus.State.EMPTY, TreePatchStatus.read("3:" + NOW, NOW, true).state);
+        assertEquals(TreePatchStatus.State.WEEDS, TreePatchStatus.read("7:" + NOW, NOW, true).state);
         assertEquals(TreePatchStatus.State.GROWING, TreePatchStatus.read("8:" + NOW, NOW, true).state);
         assertEquals(TreePatchStatus.State.READY, TreePatchStatus.read("12:" + NOW, NOW, true).state);
         assertEquals(TreePatchStatus.State.CHECKED, TreePatchStatus.read("13:" + NOW, NOW, true).state);

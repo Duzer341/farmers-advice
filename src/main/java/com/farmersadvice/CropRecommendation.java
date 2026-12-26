@@ -10,7 +10,10 @@ final class CropRecommendation
     // XP includes planting plus health-check XP for a surviving tree.
     static final List<CropRecommendation> TREES = Arrays.asList(
         new CropRecommendation("Oak sapling", ItemID.PLANTPOT_OAK_SAPLING, 15, 481.3),
-        new CropRecommendation("Willow sapling", ItemID.PLANTPOT_WILLOW_SAPLING, 30, 1481.5));
+        new CropRecommendation("Willow sapling", ItemID.PLANTPOT_WILLOW_SAPLING, 30, 1481.5),
+        new CropRecommendation("Maple sapling", ItemID.PLANTPOT_MAPLE_SAPLING, 45, 3448.4),
+        new CropRecommendation("Yew sapling", ItemID.PLANTPOT_YEW_SAPLING, 60, 7150.9),
+        new CropRecommendation("Magic sapling", ItemID.PLANTPOT_MAGIC_TREE_SAPLING, 75, 13913.8));
     final String name;
     final int itemId, level;
     final double xp;
