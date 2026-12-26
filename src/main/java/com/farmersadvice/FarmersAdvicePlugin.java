@@ -309,13 +309,13 @@ public class FarmersAdvicePlugin extends Plugin
             Set<WorldPoint> targets = TreePatch.plantingCandidates(snapshot, client.getRealSkillLevel(Skill.FARMING), patchStates);
             if (targets.isEmpty())
             {
-                panel.routeStatus("No eligible tree patches. Growing and diseased trees are skipped. Previous route remains.");
+                panel.routeStatus("No eligible tree patches. Occupied patches are skipped. Previous route remains.");
                 return;
             }
             pendingTargets = targets;
             String id = "farmers-advice-" + UUID.randomUUID();
             pendingRoute = id;
-            panel.routeStatus("Finding the closest enabled patch without a growing tree…");
+            panel.routeStatus("Finding the closest enabled unoccupied patch…");
             routeTimeout = executor.schedule(() -> clientThread.invokeLater(() -> {
                 if (running && id.equals(pendingRoute))
                 {

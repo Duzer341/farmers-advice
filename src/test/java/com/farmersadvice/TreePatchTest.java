@@ -38,6 +38,10 @@ public class TreePatchTest
         states.put(TreePatch.LUMBRIDGE, TreePatchStatus.read("11:" + now, now + 2400, true));
         assertFalse(TreePatch.plantingCandidates(enabled, 47, states).contains(TreePatch.LUMBRIDGE.point));
         states.put(TreePatch.LUMBRIDGE, TreePatchStatus.read("12:" + now, now, true));
+        assertFalse(TreePatch.plantingCandidates(enabled, 47, states).contains(TreePatch.LUMBRIDGE.point));
+        states.put(TreePatch.LUMBRIDGE, TreePatchStatus.read("13:" + now, now, true));
+        assertFalse(TreePatch.plantingCandidates(enabled, 47, states).contains(TreePatch.LUMBRIDGE.point));
+        states.put(TreePatch.LUMBRIDGE, TreePatchStatus.read("3:" + now, now, true));
         assertTrue(TreePatch.plantingCandidates(enabled, 47, states).contains(TreePatch.LUMBRIDGE.point));
     }
 

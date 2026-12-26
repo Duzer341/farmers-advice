@@ -55,7 +55,7 @@ final class FarmersAdvicePanel extends PluginPanel
         content.add(find); AdviceUi.gap(content, 3); content.add(routeStatus);
         AdviceUi.gap(content, 10);
         content.add(AdviceUi.heading("TREE PATCHES"));
-        content.add(AdviceUi.detail("Tick accessible patches. Growing or diseased trees are skipped."));
+        content.add(AdviceUi.detail("Tick accessible patches. Occupied tree patches are skipped."));
         AdviceUi.gap(content, 5);
         for (TreePatch patch : TreePatch.values())
         {

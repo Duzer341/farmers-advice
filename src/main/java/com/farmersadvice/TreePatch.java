@@ -44,16 +44,15 @@ enum TreePatch
         return result;
     }
 
-    /** Exclude trees that are still growing or diseased, based on the last observation. */
+    /** Only route to patches last seen empty, weedy or unknown. */
     static Set<WorldPoint> plantingCandidates(Set<TreePatch> enabled, int level, Map<TreePatch, TreePatchStatus> states)
     {
         Set<WorldPoint> result = candidates(enabled, level);
         for (TreePatch patch : enabled)
         {
             TreePatchStatus status = states.get(patch);
-            if (status != null && (status.state == TreePatchStatus.State.GROWING
-                || status.state == TreePatchStatus.State.MAY_BE_READY
-                || status.state == TreePatchStatus.State.DISEASED))
+            if (status != null && status.state != TreePatchStatus.State.UNKNOWN
+                && status.state != TreePatchStatus.State.EMPTY && status.state != TreePatchStatus.State.WEEDS)
                 result.remove(patch.point);
         }
         return result;

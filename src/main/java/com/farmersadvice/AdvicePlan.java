@@ -33,9 +33,8 @@ final class AdvicePlan
         {
             if (patch.point == null || !otherEnabled.contains(patch.id)) continue;
             FarmObservation state = otherStates.get(patch.id);
-            if (state != null && (state.state == FarmObservation.State.GROWING
-                || state.state == FarmObservation.State.MAY_BE_READY
-                || state.state == FarmObservation.State.DISEASED)) continue;
+            if (state != null && state.state != FarmObservation.State.UNKNOWN
+                && state.state != FarmObservation.State.EMPTY && state.state != FarmObservation.State.WEEDS) continue;
             byType.computeIfAbsent(patch.type, ignored -> new LinkedHashMap<>()).putIfAbsent(patch.point, patch.label);
         }
         FarmCrop best = null;

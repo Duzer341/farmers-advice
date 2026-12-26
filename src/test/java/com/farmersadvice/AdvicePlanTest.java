@@ -28,6 +28,10 @@ public class AdvicePlanTest
         assertEquals("Maple sapling", plan.crop.name);
         assertFalse(plan.destinations.containsKey(TreePatch.LUMBRIDGE.point));
         assertEquals("Varrock Palace", plan.destinations.get(TreePatch.VARROCK.point));
+        states.put(TreePatch.LUMBRIDGE, TreePatchStatus.read("12:" + now, now, true));
+        plan = AdvicePlan.choose(47, bank, EnumSet.of(TreePatch.LUMBRIDGE, TreePatch.VARROCK),
+            Collections.emptySet(), states, Collections.emptyMap(), FarmPatch.all());
+        assertFalse(plan.destinations.containsKey(TreePatch.LUMBRIDGE.point));
         assertNull(AdvicePlan.choose(47, bank, EnumSet.of(TreePatch.LUMBRIDGE),
             Collections.emptySet(), states, Collections.emptyMap(), FarmPatch.all()));
     }
