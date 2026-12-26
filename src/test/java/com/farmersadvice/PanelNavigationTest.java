@@ -156,6 +156,30 @@ public class PanelNavigationTest
         SwingUtilities.invokeAndWait(() -> assertEquals(2, find(ref.get(), JLabel.class).stream()
             .filter(l -> "Complete".equals(l.getToolTipText())).count()));
     }
+    @Test public void storageShowsEachScanAndCompletesOnlyWhenBothAreKnown() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, ignored -> { }, true, 50, ignored -> { }, 150, ignored -> { },
+                false, false, ignored -> { }, () -> { }));
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("1. Scan storage")).findFirst().get().doClick();
+            ref.get().update(true, false, true, 50, 0, 0, null);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            List<JLabel> labels = find(ref.get(), JLabel.class);
+            assertTrue(labels.stream().anyMatch(l -> l.getText().contains("✓ Bank: scanned")));
+            assertTrue(labels.stream().anyMatch(l -> l.getText().contains("○ Inventory: waiting")));
+            ref.get().update(true, true, true, 50, 0, 0, null);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            List<JLabel> labels = find(ref.get(), JLabel.class);
+            assertTrue(labels.stream().anyMatch(l -> l.getText().contains("✓ Inventory: scanned")));
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Back to setup")).findFirst().get().doClick();
+            assertEquals(1, find(ref.get(), JLabel.class).stream().filter(l -> "Complete".equals(l.getToolTipText())).count());
+        });
+    }
     @Test public void recommendationRewrapsWhenSidebarWidthChanges() throws Exception
     {
         AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();

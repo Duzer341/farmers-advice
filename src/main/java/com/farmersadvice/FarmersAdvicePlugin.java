@@ -205,6 +205,11 @@ public class FarmersAdvicePlugin extends Plugin
     @Subscribe public void onGameTick(GameTick event)
     {
         if (client.getGameState() != GameState.LOGGED_IN) return;
+        if (!inventorySeen)
+        {
+            ItemContainer carried = client.getItemContainer(InventoryID.INV);
+            if (carried != null) scanInventory(carried);
+        }
         if (++adviceRecheckTicks >= 120 && adviceQuery == null)
         {
             adviceRecheckTicks = 0;

@@ -32,7 +32,8 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel setupStorageCheck = new JLabel();
     private final JLabel setupLocationsCheck = new JLabel();
     private final JLabel setupTravelCheck = new JLabel();
-    private final JLabel setupScanStatus = AdviceUi.detail("Inventory: not scanned<br>Bank: not scanned");
+    private final JLabel setupInventoryStatus = AdviceUi.detail("○ Inventory: waiting to scan");
+    private final JLabel setupBankStatus = AdviceUi.detail("○ Bank: open your bank to scan");
     private int nearbyTiles = 50;
     private int lastWrapWidth = -1;
     private final JLabel homeRecommendationHeading = AdviceUi.heading("RECOMMENDED");
@@ -247,7 +248,9 @@ final class FarmersAdvicePanel extends PluginPanel
 
         storagePage.add(AdviceUi.heading("1. SCAN STORAGE"));
         AdviceUi.gap(storagePage, 8);
-        storagePage.add(setupScanStatus);
+        storagePage.add(setupInventoryStatus);
+        storagePage.add(setupBankStatus);
+        AdviceUi.gap(storagePage, 6);
         storagePage.add(responsiveText(storagePage, "Open your bank in game to scan it. Inventory updates while you play."));
         AdviceUi.gap(storagePage, 6);
         storagePage.add(responsiveText(storagePage, "Seed vault: not supported yet."));
@@ -359,6 +362,11 @@ final class FarmersAdvicePanel extends PluginPanel
         label.setText(complete ? "✓" : "○");
         label.setForeground(complete ? new Color(100, 205, 125) : AdviceUi.MUTED);
         label.setToolTipText(complete ? "Complete" : "Not completed");
+    }
+    private static void setScanStatus(JLabel label, String name, boolean complete, String pending)
+    {
+        label.setText(AdviceUi.html((complete ? "✓ " : "○ ") + name + ": " + (complete ? "scanned" : pending)));
+        label.setForeground(complete ? new Color(100, 205, 125) : AdviceUi.MUTED);
     }
     private static JLabel responsiveText(JPanel page, String text)
     {
@@ -555,8 +563,8 @@ final class FarmersAdvicePanel extends PluginPanel
     {
         SwingUtilities.invokeLater(() -> {
             setStepStatus(setupStorageCheck, inventoryScanned && bankScanned);
-            setupScanStatus.setText(AdviceUi.html("Inventory: " + (inventoryScanned ? "scanned this session" : "not scanned")
-                + "<br>Bank: " + (bankScanned ? "scanned this session" : "not scanned")));
+            setScanStatus(setupInventoryStatus, "Inventory", inventoryScanned, "waiting to scan");
+            setScanStatus(setupBankStatus, "Bank", bankScanned, "open your bank to scan");
             status.setText(AdviceUi.html(scanned ? (bankScanned ? "Bank and inventory" : "Inventory · bank not scanned")
                 + " · Farming " + farmingLevel : "Open your bank to scan."));
             status.setToolTipText(scanned ? "Oak: " + oakCount + " · Willow: " + willowCount : null);
