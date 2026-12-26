@@ -18,6 +18,12 @@ import net.runelite.client.ui.PluginPanel;
 
 final class FarmersAdvicePanel extends PluginPanel
 {
+    private final JLabel homeCrop = AdviceUi.heading("Open your bank");
+    private final JLabel homeDetails = AdviceUi.detail("Open your bank to get advice.");
+    private final JLabel homeDestination = AdviceUi.detail(" ");
+    private final JLabel homeMessage = AdviceUi.detail(" ");
+    private final JLabel homeGrowing = AdviceUi.detail("No known growing trees.");
+    private final JButton homeRoute = AdviceUi.action("Show route");
     private final JLabel status = AdviceUi.detail("Open your bank to scan.");
     private final JLabel advice = AdviceUi.heading("No bank scan yet");
     private final JLabel xp = AdviceUi.detail("Open your bank to see suggestions.");
@@ -26,7 +32,7 @@ final class FarmersAdvicePanel extends PluginPanel
     private final Map<TreePatch, JLabel> patchStates = new EnumMap<>(TreePatch.class);
 
     FarmersAdvicePanel(Set<TreePatch> enabled, Consumer<Set<TreePatch>> route,
-        BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants)
+        BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants, Runnable showAdviceRoute)
     {
         setLayout(new BorderLayout());
         JPanel content = AdviceUi.column();
@@ -83,7 +89,57 @@ final class FarmersAdvicePanel extends PluginPanel
             selected.repaint();
         });
         wrapper.add(selected);
-        add(wrapper, BorderLayout.NORTH);
+        JPanel home = AdviceUi.column();
+        home.setBorder(BorderFactory.createEmptyBorder(10, 8, 12, 8));
+        home.add(AdviceUi.heading("RECOMMENDED"));
+        AdviceUi.gap(home, 8);
+        JPanel card = AdviceUi.card();
+        card.add(homeCrop);
+        AdviceUi.gap(card, 4);
+        card.add(homeDetails);
+        AdviceUi.gap(card, 6);
+        card.add(homeDestination);
+        AdviceUi.fullWidth(card);
+        home.add(card);
+        AdviceUi.gap(home, 8);
+        homeRoute.setEnabled(false);
+        homeRoute.addActionListener(e -> showAdviceRoute.run());
+        home.add(homeRoute);
+        home.add(homeMessage);
+        AdviceUi.gap(home, 14);
+        home.add(AdviceUi.heading("ALSO TO CONSIDER"));
+        AdviceUi.gap(home, 5);
+        home.add(homeGrowing);
+        AdviceUi.gap(home, 12);
+        JButton settings = AdviceUi.action("Patch settings");
+        JButton back = AdviceUi.action("Back to advice");
+        JPanel outer = new JPanel(new BorderLayout());
+        outer.add(home, BorderLayout.NORTH);
+        settings.addActionListener(e -> {
+            outer.removeAll();
+            JPanel settingsPage = AdviceUi.column();
+            settingsPage.add(back);
+            settingsPage.add(wrapper);
+            outer.add(settingsPage, BorderLayout.NORTH);
+            outer.revalidate(); outer.repaint();
+        });
+        back.addActionListener(e -> {
+            outer.removeAll(); outer.add(home, BorderLayout.NORTH);
+            outer.revalidate(); outer.repaint();
+        });
+        home.add(settings);
+        add(outer, BorderLayout.NORTH);
+    }
+
+    void updateHome(String crop, String details, String destination, String message, boolean routeReady)
+    {
+        SwingUtilities.invokeLater(() -> {
+            homeCrop.setText(AdviceUi.html("<b>" + crop + "</b>"));
+            homeDetails.setText(AdviceUi.html(details));
+            homeDestination.setText(AdviceUi.html(destination));
+            homeMessage.setText(AdviceUi.html(message));
+            homeRoute.setEnabled(routeReady);
+        });
     }
 
     void updatePatchStates(Map<TreePatch, TreePatchStatus> states, long now)
@@ -92,6 +148,11 @@ final class FarmersAdvicePanel extends PluginPanel
             JLabel label = patchStates.get(patch);
             label.setText(AdviceUi.html(AdviceUi.patchText(state.display(now))));
         }));
+
+    }
+    void updateAlso(String text)
+    {
+        SwingUtilities.invokeLater(() -> homeGrowing.setText(AdviceUi.html(text)));
     }
     void routeStatus(String message) { SwingUtilities.invokeLater(() -> routeStatus.setText(AdviceUi.html(message))); }
     void update(boolean scanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
