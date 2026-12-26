@@ -8,6 +8,8 @@ Open your bank while logged in and open Farmer's Advice in the RuneLite sidebar.
 
 The main recommendation ranks eligible items by the catalog's XP score. The scores are approximate comparisons across crop types, not a guaranteed optimal farming plan. The XP score compares a healthy planting, relevant health-check XP and, where yields vary, generally one harvested item. Fruit tree scores include six fruits. Actual yields, bonuses, regrowth, disease, travel and time can change which choice is best; this is not an XP-per-hour calculation. Bank data is session-only and can become stale; the inventory is updated as items move. The panel shows the amounts in each location and indicates when the bank has not been scanned. Noted inventory items are not treated as ready to plant. The Seed Vault is not scanned. Tree seeds must first be grown into saplings; preparation advice is planned.
 
+The **Plan your run** section offers nearby (within 50 map tiles) or all enabled extra patches. Tick the patches to include in the packing list; the list totals the recommended items, inventory and last bank scan, and flags shortages. Route buttons request individual routes; they do not optimize or automatically advance an itinerary. Nearby is geometric proximity, not a walking-distance guarantee. The current preview automatically chooses the highest catalog XP crop for each patch; manual crop selection is not yet available. Patches with unknown status are marked and need checking.
+
 ## Routing
 
 Install and enable the separate **Shortest Path** plugin from the RuneLite Plugin Hub. Choose locations you can access, then request a route to the closest enabled patch in the chosen category. Shortest Path compares travel costs using its own transport and teleport settings, so the result may not be the geographically nearest patch. Other-plant locations start disabled; enable only those you can access. Some locations route to a farm area shared by multiple patches rather than a particular bed. Prifddinas allotment and flower routing remains unavailable until their coordinates are verified.
@@ -23,7 +25,8 @@ For supported growing crops on normal worlds, the plugin estimates when a patch 
 ## Further work
 
 - Verify the expanded catalog, quantities, XP scores, patch mappings, routes and notification behavior in-game.
-- Support more crops and storage, including advising when it is useful to prepare tree seeds as saplings.
+- Add seed vault support as a distinct, opt-in source: scan when opened, distinguish unscanned from empty, show the last scan and vault quantities separately, and include vault withdrawals in preparation advice. Confirm RuneLite container events and account/profile behavior in-game before relying on cached data; avoid double-counting transfers. Consider access to the Farming Guild and user-selected collection routes.
+- Support more crops and storage, including advising when it is useful to prepare tree seeds as saplings and choosing a different crop for a selected patch.
 - Add access and unlock checks, status-aware routing, and routing to a specific selected or completed patch.
 - Test account switching, bank freshness, disease, game updates and the interface before Hub submission.
 
