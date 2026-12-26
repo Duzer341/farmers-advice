@@ -8,6 +8,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.SwingUtilities;
@@ -62,6 +63,27 @@ public class PanelNavigationTest
             JButton card = find(panel.get(), JButton.class).stream()
                 .filter(b -> b.getText().contains("No growing or ready patches observed.")).findFirst().get();
             assertFalse(card.isEnabled());
+        });
+    }
+    @Test public void selectedExtraPatchesUpdatePackingAndExposeShortages() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> panel = new AtomicReference<>();
+        FarmCrop crop = FarmCropCatalog.all().stream().filter(c -> c.name.equals("Potato seed")).findFirst().get();
+        RunOption first = new RunOption("a", "Falador NW", TreePatch.FALADOR.point, crop, true, false);
+        RunOption second = new RunOption("b", "Falador SE", TreePatch.FALADOR.point, crop, true, false);
+        java.util.Map<Integer, Integer> bank = Collections.singletonMap(crop.itemId, 4);
+        java.util.Map<Integer, Integer> inventory = Collections.singletonMap(crop.itemId, 3);
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            panel.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
+                (patch, enabled) -> { }, plants, () -> { }, ignored -> { }));
+            panel.get().updateRun(TreePatch.LUMBRIDGE.point, crop, java.util.Arrays.asList(first, second), bank, inventory, true);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            find(panel.get(), JCheckBox.class).stream().filter(b -> b.getText().contains("Falador NW")).findFirst().get().doClick();
+            assertTrue(find(panel.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("withdraw 3")));
+            find(panel.get(), JCheckBox.class).stream().filter(b -> b.getText().contains("Falador SE")).findFirst().get().doClick();
+            assertTrue(find(panel.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("short 2")));
         });
     }
     private static <T extends Component> List<T> find(Container parent, Class<T> type)

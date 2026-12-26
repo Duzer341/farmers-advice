@@ -8,6 +8,10 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.List;
+import java.util.HashSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -27,6 +31,17 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel homeDetails = AdviceUi.detail("Open your bank to get advice.");
     private final JLabel homeDestination = AdviceUi.detail(" ");
     private final JLabel homeMessage = AdviceUi.detail(" ");
+    private final JPanel runRows = AdviceUi.column();
+    private final JLabel packing = AdviceUi.detail(" ");
+    private final JLabel runRouteStatus = AdviceUi.detail(" ");
+    private final JComboBox<String> runView = new JComboBox<>(new String[]{"Near this stop", "All enabled patches"});
+    private final Set<String> runSelected = new HashSet<>();
+    private List<RunOption> runOptions = java.util.Collections.emptyList();
+    private FarmCrop runPrimary;
+    private Map<Integer, Integer> runBank = java.util.Collections.emptyMap(), runInventory = java.util.Collections.emptyMap();
+    private boolean runBankSeen;
+    private WorldPoint runFirst, selectedRunRoute;
+    private Consumer<WorldPoint> runRoute;
     private final JButton homeGrowing = AdviceUi.action("No growing or ready patches observed.");
     private final JLabel alsoStatus = AdviceUi.detail(" ");
     private WorldPoint alsoPoint;
@@ -42,6 +57,7 @@ final class FarmersAdvicePanel extends PluginPanel
     FarmersAdvicePanel(Set<TreePatch> enabled, Consumer<Set<TreePatch>> route,
         BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants, Runnable showAdviceRoute, Consumer<WorldPoint> showAlsoRoute)
     {
+        runRoute = showAlsoRoute;
         setLayout(new BorderLayout());
         JPanel content = AdviceUi.column();
         content.setBorder(BorderFactory.createEmptyBorder(8, 8, 12, 8));
@@ -102,7 +118,7 @@ final class FarmersAdvicePanel extends PluginPanel
         Font bodyFont = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
         homeReason.setFont(bodyFont);
         homeDetails.setFont(bodyFont);
-        homeDestination.setFont(bodyFont.deriveFont(Font.BOLD));
+        homeDestination.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
         homeDestination.setForeground(Color.WHITE);
         homeMessage.setFont(bodyFont);
         homeGrowing.setFont(bodyFont);
@@ -137,14 +153,15 @@ final class FarmersAdvicePanel extends PluginPanel
         JPanel card = AdviceUi.card();
         card.setBorder(BorderFactory.createEmptyBorder(10, 9, 10, 9));
         homeCrop.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
+        card.add(homeDestination);
+        AdviceUi.gap(card, 5);
         card.add(homeCrop);
         AdviceUi.gap(card, 4);
         homeReason.setVisible(false);
         card.add(homeReason);
         AdviceUi.gap(card, 4);
         card.add(homeDetails);
-        AdviceUi.gap(card, 6);
-        card.add(homeDestination);
+
         AdviceUi.fullWidth(card);
         home.add(card);
         AdviceUi.gap(home, 8);
@@ -157,6 +174,17 @@ final class FarmersAdvicePanel extends PluginPanel
         homeRoute.addActionListener(e -> { selectedAlso = null; updateAlsoSelection(); showAdviceRoute.run(); });
         home.add(homeRoute);
         home.add(homeMessage);
+        AdviceUi.gap(home, 14);
+        JLabel runHeading = AdviceUi.heading("PLAN YOUR RUN");
+        runHeading.setForeground(new Color(221, 171, 93));
+        home.add(runHeading);
+        home.add(AdviceUi.detail("Choose extra patches to include."));
+        AdviceUi.fullWidth(runView);
+        runView.addActionListener(e -> rebuildRunRows());
+        home.add(runView);
+        home.add(runRows);
+        home.add(packing);
+        home.add(runRouteStatus);
         AdviceUi.gap(home, 14);
         JLabel also = AdviceUi.heading("ALSO TO CONSIDER");
         also.setForeground(new Color(221, 171, 93));
@@ -196,7 +224,7 @@ final class FarmersAdvicePanel extends PluginPanel
         SwingUtilities.invokeLater(() -> {
             homeCrop.setText(homeHtml("<b>" + crop + "</b>"));
             homeReason.setText(homeHtml("Best available XP estimate"));
-            homeReason.setVisible(crop.startsWith("Plant "));
+            homeReason.setVisible(false);
             homeDetails.setText(homeHtml(details));
             homeDestination.setText(homeHtml(destination));
             homeMessage.setText(homeHtml(message));
@@ -238,7 +266,92 @@ final class FarmersAdvicePanel extends PluginPanel
     {
         SwingUtilities.invokeLater(() -> {
             if (point != null && point.equals(selectedAlso)) alsoStatus.setText(homeHtml(text));
+            if (point != null && point.equals(selectedRunRoute)) runRouteStatus.setText(homeHtml(text));
         });
+    }
+    void updateRun(WorldPoint first, FarmCrop primary, List<RunOption> options,
+        Map<Integer, Integer> bank, Map<Integer, Integer> inventory, boolean bankSeen)
+    {
+        List<RunOption> snapshot = new java.util.ArrayList<>(options);
+        Map<Integer, Integer> bankCopy = new HashMap<>(bank), inventoryCopy = new HashMap<>(inventory);
+        SwingUtilities.invokeLater(() -> {
+            if (java.util.Objects.equals(runFirst, first) && runPrimary != null && runPrimary.itemId == primary.itemId
+                && runBank.equals(bankCopy) && runInventory.equals(inventoryCopy) && runBankSeen == bankSeen
+                && sameRunOptions(runOptions, snapshot)) return;
+            runFirst = first; runPrimary = primary; runOptions = snapshot;
+            runBank = bankCopy; runInventory = inventoryCopy; runBankSeen = bankSeen;
+            Set<String> available = new HashSet<>();
+            for (RunOption option : options) available.add(option.id);
+            runSelected.retainAll(available);
+            rebuildRunRows();
+        });
+    }
+    private static boolean sameRunOptions(List<RunOption> left, List<RunOption> right)
+    {
+        if (left.size() != right.size()) return false;
+        for (int i = 0; i < left.size(); i++) {
+            RunOption a = left.get(i), b = right.get(i);
+            if (!a.id.equals(b.id) || a.crop.itemId != b.crop.itemId || a.nearby != b.nearby
+                || a.unknown != b.unknown || !a.point.equals(b.point)) return false;
+        }
+        return true;
+    }
+    void clearRun()
+    {
+        SwingUtilities.invokeLater(() -> {
+            runFirst = null; runPrimary = null; runOptions = java.util.Collections.emptyList();
+            runSelected.clear(); rebuildRunRows();
+        });
+    }
+    private void rebuildRunRows()
+    {
+        runRows.removeAll();
+        boolean all = runView.getSelectedIndex() == 1;
+        int visible = 0;
+        for (RunOption option : runOptions)
+        {
+            if (!all && !option.nearby) continue;
+            visible++;
+            JPanel row = AdviceUi.card();
+            JCheckBox box = new JCheckBox(homeHtml(option.label + " · " + option.crop.name
+                + " × " + option.crop.quantity + (option.unknown ? "<br>Status unknown · check patch" : "")), runSelected.contains(option.id));
+            box.setOpaque(false); box.setForeground(Color.WHITE);
+            box.addActionListener(e -> {
+                if (box.isSelected()) runSelected.add(option.id); else runSelected.remove(option.id);
+                updatePacking();
+            });
+            row.add(box);
+            JButton route = AdviceUi.action("Route to " + option.label);
+            route.addActionListener(e -> {
+                selectedRunRoute = option.point; selectedAlso = null; updateAlsoSelection();
+                runRouteStatus.setText(homeHtml("Finding route…")); runRoute.accept(option.point);
+            });
+            row.add(route); AdviceUi.fullWidth(row); runRows.add(row); AdviceUi.gap(runRows, 3);
+        }
+        if (visible == 0) runRows.add(AdviceUi.detail(runPrimary == null ? "Select a destination first."
+            : all ? "No other eligible enabled patches found." : "No eligible enabled patches within 50 tiles."));
+        updatePacking(); runRows.revalidate(); runRows.repaint();
+    }
+    private void updatePacking()
+    {
+        if (runPrimary == null) { packing.setText(homeHtml(" ")); return; }
+        Map<Integer, Integer> amounts = new LinkedHashMap<>();
+        Map<Integer, String> names = new HashMap<>();
+        amounts.put(runPrimary.itemId, runPrimary.quantity); names.put(runPrimary.itemId, runPrimary.name);
+        for (RunOption option : runOptions) if (runSelected.contains(option.id)) {
+            amounts.merge(option.crop.itemId, option.crop.quantity, Integer::sum);
+            names.put(option.crop.itemId, option.crop.name);
+        }
+        StringBuilder text = new StringBuilder("<b>Bring for selected patches</b>");
+        for (Map.Entry<Integer, Integer> item : amounts.entrySet()) {
+            int id = item.getKey(), need = item.getValue(), carried = runInventory.getOrDefault(id, 0);
+            int missing = Math.max(0, need - carried), available = runBank.getOrDefault(id, 0);
+            text.append("<br>").append(need).append(" × ").append(names.get(id))
+                .append(" (in inventory: ").append(carried).append(")");
+            if (missing > 0) text.append(runBankSeen ? " · withdraw " + Math.min(missing, available)
+                + (missing > available ? " · short " + (missing - available) : "") : " · bank not scanned");
+        }
+        packing.setText(homeHtml(text.toString()));
     }
     void routeStatus(String message) { SwingUtilities.invokeLater(() -> routeStatus.setText(AdviceUi.html(message))); }
     void update(boolean scanned, boolean bankScanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)

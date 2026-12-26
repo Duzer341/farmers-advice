@@ -56,6 +56,7 @@ public class FarmersAdvicePlugin extends Plugin
     private String adviceKey;
     private AdvicePlan advicePlan;
     private WorldPoint adviceReachable;
+    private WorldPoint adviceTarget;
     private String adviceLocation;
     private ScheduledFuture<?> adviceTimeout;
     private String pendingRoute;
@@ -443,6 +444,7 @@ public class FarmersAdvicePlugin extends Plugin
             cancelAdvice();
             panel.updateHome("Open your bank", "Open your bank or check your inventory for planting advice.", "", "", false);
             panel.updateAlso("Open your bank and visit patches to refresh advice.", null);
+            panel.clearRun();
             return;
         }
         int level = client.getRealSkillLevel(Skill.FARMING);
@@ -461,6 +463,7 @@ public class FarmersAdvicePlugin extends Plugin
         if (next == null)
         {
             cancelAdvice();
+            panel.clearRun();
             panel.updateHome("No planting suggestion", "No eligible items and enabled patches found.",
                 bankSeen ? "Check your bank, inventory and patch settings." : "Open your bank and check patch settings.", "", false);
             return;
@@ -471,7 +474,7 @@ public class FarmersAdvicePlugin extends Plugin
             + inventory.getOrDefault(next.crop.itemId, 0) + ":" + bankSeen + ":" + next.destinations.keySet() + ":" + player.getPlane()
             + ":" + (player.getX() / 16) + ":" + (player.getY() / 16);
         advicePlan = next;
-        if (key.equals(adviceKey)) return;
+        if (key.equals(adviceKey)) { updateRunOptions(trees, other); return; }
         cancelAdvice();
         advicePlan = next;
         adviceKey = key;
@@ -518,6 +521,15 @@ public class FarmersAdvicePlugin extends Plugin
         panel.updateAlso(growing == null ? "No growing or ready patches observed." : growing, growingPoint);
     }
 
+    private void updateRunOptions(Set<TreePatch> trees, Set<String> other)
+    {
+        if (adviceTarget == null || advicePlan == null) { panel.clearRun(); return; }
+        List<RunOption> options = RunOption.find(adviceTarget, advicePlan.crop,
+            client.getRealSkillLevel(Skill.FARMING), Holdings.combined(bank, inventory), trees, other,
+            patchStates, farmStates, allFarmPatches);
+        panel.updateRun(adviceTarget, advicePlan.crop, options, bank, inventory, bankSeen);
+    }
+
     private void handleAdviceResult(PluginMessage message)
     {
         WorldPoint target = ShortestPathProtocol.selectedTarget(message, adviceQuery, advicePlan.destinations.keySet());
@@ -530,9 +542,11 @@ public class FarmersAdvicePlugin extends Plugin
             showAdvice("No reachable patch found.", "Check Shortest Path and your patch settings.", true);
             return;
         }
+        adviceTarget = target;
         adviceLocation = advicePlan.destinations.get(target);
         adviceReachable = (WorldPoint) message.getData().get("target");
         showAdvice(adviceLocation + " · " + advicePlan.crop.type + " patch", "Check the patch on arrival.", true);
+        refreshAdvice();
     }
 
     private void showAdvice(String destination, String message, boolean buttonEnabled)
@@ -566,6 +580,7 @@ public class FarmersAdvicePlugin extends Plugin
         advicePlan = null;
         adviceLocation = null;
         adviceReachable = null;
+        adviceTarget = null;
         if (adviceTimeout != null) adviceTimeout.cancel(false);
         adviceTimeout = null;
     }
