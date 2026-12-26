@@ -1,7 +1,6 @@
 package com.farmersadvice;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
@@ -9,25 +8,20 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
 import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
 import net.runelite.client.ui.PluginPanel;
 
 final class FarmersAdvicePanel extends PluginPanel
 {
-    private final JLabel status = new JLabel("Open your bank to scan.");
-    private final JLabel level = new JLabel("Farming level: --");
-    private final JLabel oak = new JLabel("Oak saplings: --");
-    private final JLabel willow = new JLabel("Willow saplings: --");
-    private final JLabel advice = new JLabel("Open your bank to begin.");
-    private final JLabel xp = new JLabel(" ");
-    private final JLabel routeStatus = new JLabel("<html>Select patches, then find a route.</html>");
+    private final JLabel status = AdviceUi.detail("Open your bank to scan.");
+    private final JLabel advice = AdviceUi.heading("No bank scan yet");
+    private final JLabel xp = AdviceUi.detail("Open your bank to see suggestions.");
+    private final JLabel routeStatus = AdviceUi.detail("Choose accessible locations below.");
     private final Map<TreePatch, JCheckBox> boxes = new EnumMap<>(TreePatch.class);
     private final Map<TreePatch, JLabel> patchStates = new EnumMap<>(TreePatch.class);
 
@@ -35,41 +29,37 @@ final class FarmersAdvicePanel extends PluginPanel
         BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants)
     {
         setLayout(new BorderLayout());
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(BorderFactory.createEmptyBorder(12, 10, 12, 10));
-        JLabel title = new JLabel("Farmer's Advice — Preview");
-        title.setForeground(Color.WHITE);
-        content.add(title);
-        content.add(Box.createVerticalStrut(8));
-        content.add(status); content.add(level); content.add(oak); content.add(willow);
-        content.add(Box.createVerticalStrut(8));
-        content.add(new JLabel("Tree patch recommendation")); content.add(advice); content.add(xp);
-        content.add(new JLabel("Regular tree saplings only."));
-        content.add(Box.createVerticalStrut(12));
-        content.add(new JLabel("Enabled tree patches"));
-        for (TreePatch patch : TreePatch.values())
-        {
-            JCheckBox box = new JCheckBox(patch.label, enabled.contains(patch));
-            box.setOpaque(false);
-            box.addActionListener(e -> onChange.accept(patch, box.isSelected()));
-            boxes.put(patch, box);
-            content.add(box);
-            JLabel patchState = new JLabel("<html>Unknown — visit with Time Tracking enabled</html>");
-            patchState.setBorder(BorderFactory.createEmptyBorder(0, 22, 6, 0));
-            patchStates.put(patch, patchState);
-            content.add(patchState);
-        }
-        JButton find = new JButton("Route to closest tree patch");
+        JPanel content = AdviceUi.column();
+        content.setBorder(BorderFactory.createEmptyBorder(8, 8, 12, 8));
+        JPanel suggestion = AdviceUi.card();
+        suggestion.add(AdviceUi.heading("BANK RECOMMENDATION"));
+        AdviceUi.gap(suggestion, 5);
+        suggestion.add(advice); suggestion.add(xp); suggestion.add(status);
+        AdviceUi.fullWidth(suggestion); content.add(suggestion);
+        AdviceUi.gap(content, 10);
+        JButton find = AdviceUi.action("Route to closest patch");
         find.addActionListener(e -> {
             Set<TreePatch> selected = EnumSet.noneOf(TreePatch.class);
             boxes.forEach((patch, box) -> { if (box.isSelected()) selected.add(patch); });
             route.accept(selected);
         });
-        content.add(Box.createVerticalStrut(8));
-        content.add(find);
-        content.add(routeStatus);
-        content.add(new JLabel("<html>Times are estimates; disease can delay growth. Check patch access yourself.</html>"));
+        content.add(find); AdviceUi.gap(content, 3); content.add(routeStatus);
+        AdviceUi.gap(content, 10);
+        content.add(AdviceUi.heading("TREE PATCHES"));
+        content.add(AdviceUi.detail("Tick locations you can access."));
+        AdviceUi.gap(content, 5);
+        for (TreePatch patch : TreePatch.values())
+        {
+            JCheckBox box = new JCheckBox(patch.label, enabled.contains(patch));
+            box.addActionListener(e -> onChange.accept(patch, box.isSelected()));
+            boxes.put(patch, box);
+            JLabel patchState = AdviceUi.detail("Unknown — visit patch");
+            patchStates.put(patch, patchState);
+            content.add(AdviceUi.patchRow(box, patchState));
+            AdviceUi.gap(content, 3);
+        }
+        AdviceUi.gap(content, 5);
+        content.add(AdviceUi.detail("Times are estimates; disease can delay growth."));
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Trees", content);
         tabs.addTab("Other plants", otherPlants);
@@ -78,26 +68,19 @@ final class FarmersAdvicePanel extends PluginPanel
 
     void updatePatchStates(Map<TreePatch, TreePatchStatus> states, long now)
     {
-        SwingUtilities.invokeLater(() -> states.forEach((patch, state) ->
-            patchStates.get(patch).setText("<html>" + state.display(now) + "</html>")));
+        SwingUtilities.invokeLater(() -> states.forEach((patch, state) -> {
+            JLabel label = patchStates.get(patch);
+            label.setText(AdviceUi.html(AdviceUi.patchText(state.display(now))));
+        }));
     }
-
-    void routeStatus(String message)
-    {
-        SwingUtilities.invokeLater(() -> routeStatus.setText("<html>" + message + "</html>"));
-    }
-
+    void routeStatus(String message) { SwingUtilities.invokeLater(() -> routeStatus.setText(AdviceUi.html(message))); }
     void update(boolean scanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
     {
         SwingUtilities.invokeLater(() -> {
-            status.setText(scanned ? "Bank scanned this session" : "Open your bank to scan.");
-            level.setText("Farming level: " + (farmingLevel > 0 ? farmingLevel : "--"));
-            oak.setText("Oak saplings: " + (scanned ? Integer.toString(oakCount) : "--"));
-            willow.setText("Willow saplings: " + (scanned ? Integer.toString(willowCount) : "--"));
-            if (!scanned) advice.setText("Open your bank to begin.");
-            else if (best != null) advice.setText(best.name);
-            else advice.setText("No eligible tree saplings found.");
-            xp.setText(best == null ? " " : "Healthy tree XP: " + best.xp);
+            status.setText(AdviceUi.html(scanned ? "Bank scanned · Farming " + farmingLevel : "Open your bank to scan."));
+            status.setToolTipText(scanned ? "Oak: " + oakCount + " · Willow: " + willowCount : null);
+            advice.setText(!scanned ? "No bank scan yet" : best != null ? best.name : "No eligible saplings");
+            xp.setText(AdviceUi.html(best == null ? " " : "Healthy tree XP: " + best.xp));
         });
     }
 }

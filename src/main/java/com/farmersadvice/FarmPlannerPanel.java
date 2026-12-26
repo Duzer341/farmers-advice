@@ -12,8 +12,6 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -25,9 +23,9 @@ final class FarmPlannerPanel extends JPanel
 {
     private final List<FarmPatch> patches = FarmPatch.all();
     private final JComboBox<FarmType> category = new JComboBox<>();
-    private final JLabel recommendation = new JLabel("<html>Open your bank to scan.</html>");
-    private final JLabel routeStatus = new JLabel("<html>Select accessible locations to route.</html>");
-    private final JPanel rows = new JPanel();
+    private final JLabel recommendation = AdviceUi.detail("Open your bank to scan.");
+    private final JLabel routeStatus = AdviceUi.detail("Choose accessible locations below.");
+    private final JPanel rows = AdviceUi.column();
     private final Map<String, Boolean> enabled = new HashMap<>();
     private final Map<String, FarmObservation> observations = new HashMap<>();
     private final Map<String, JLabel> stateLabels = new HashMap<>();
@@ -43,19 +41,26 @@ final class FarmPlannerPanel extends JPanel
         this.route = route; this.onChange = onChange; enabled.putAll(initial);
         for (FarmPatch patch : patches) grouped.computeIfAbsent(patch.type, ignored -> new ArrayList<>()).add(patch);
         setLayout(new BorderLayout());
-        JPanel content = new JPanel(); content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(BorderFactory.createEmptyBorder(10, 7, 10, 7));
-        content.add(new JLabel("Choose a patch type"));
+        JPanel content = AdviceUi.column();
+        content.setBorder(BorderFactory.createEmptyBorder(8, 8, 12, 8));
+        content.add(AdviceUi.heading("PATCH TYPE"));
+        AdviceUi.gap(content, 4);
         for (FarmType type : FarmType.values()) if (type != FarmType.TREE) category.addItem(type);
         category.addActionListener(e -> rebuild());
-        content.add(category); content.add(Box.createVerticalStrut(8));
-        content.add(recommendation);
-        content.add(new JLabel("<html>XP comparisons assume a healthy crop; yields and unlocks vary.</html>"));
-        content.add(Box.createVerticalStrut(8));
-        content.add(new JLabel("Enable locations you can access:"));
-        content.add(new JLabel("<html>Locations start disabled. Unmapped patches cannot be routed yet.</html>"));
-        rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS)); content.add(rows);
-        JButton find = new JButton("Route to closest enabled patch");
+        AdviceUi.fullWidth(category);
+        content.add(category);
+        AdviceUi.gap(content, 10);
+        JPanel suggestion = AdviceUi.card();
+        suggestion.add(AdviceUi.heading("BANK RECOMMENDATION"));
+        AdviceUi.gap(suggestion, 5);
+        suggestion.add(recommendation);
+        JLabel assumptions = AdviceUi.detail("Healthy crop XP; yields vary.");
+        assumptions.setToolTipText("Scores estimate healthy planting and harvesting; they are not XP per hour.");
+        suggestion.add(assumptions);
+        AdviceUi.fullWidth(suggestion);
+        content.add(suggestion);
+        AdviceUi.gap(content, 10);
+        JButton find = AdviceUi.action("Route to closest patch");
         find.addActionListener(e -> {
             List<FarmPatch> selected = new ArrayList<>();
             FarmType type = (FarmType) category.getSelectedItem();
@@ -63,7 +68,14 @@ final class FarmPlannerPanel extends JPanel
                 if (patch.point != null && enabled.getOrDefault(patch.id, false)) selected.add(patch);
             route.accept(selected);
         });
-        content.add(find); content.add(routeStatus);
+        content.add(find);
+        AdviceUi.gap(content, 3);
+        content.add(routeStatus);
+        AdviceUi.gap(content, 10);
+        content.add(AdviceUi.heading("PATCHES"));
+        content.add(AdviceUi.detail("Tick locations you can access."));
+        AdviceUi.gap(content, 5);
+        content.add(rows);
         add(content, BorderLayout.NORTH);
         rebuild();
     }
@@ -79,12 +91,13 @@ final class FarmPlannerPanel extends JPanel
         for (FarmPatch patch : grouped.getOrDefault(selected, Collections.emptyList()))
         {
             JCheckBox box = new JCheckBox(patch.label, enabled.getOrDefault(patch.id, false));
-            box.setOpaque(false); box.setEnabled(patch.point != null);
+            box.setEnabled(patch.point != null);
+            if (patch.point == null) box.setToolTipText("Routing location not verified yet");
             box.addActionListener(e -> { enabled.put(patch.id, box.isSelected()); onChange.accept(patch, box.isSelected()); });
-            rows.add(box);
             FarmObservation observation = observations.getOrDefault(patch.id, FarmObservation.unknown());
-            JLabel value = new JLabel("<html>" + observation.display(now) + "</html>");
-            value.setBorder(BorderFactory.createEmptyBorder(0, 22, 5, 0)); rows.add(value);
+            JLabel value = AdviceUi.detail(AdviceUi.patchText(observation.display(now)));
+            rows.add(AdviceUi.patchRow(box, value));
+            AdviceUi.gap(rows, 3);
             stateLabels.put(patch.id, value);
         }
         if (!grouped.containsKey(selected)) rows.add(new JLabel("No locations mapped yet."));
@@ -94,10 +107,10 @@ final class FarmPlannerPanel extends JPanel
     private void refreshRecommendation(FarmType selected)
     {
         FarmCrop best = scanned ? FarmCropCatalog.best(selected, level, bank) : null;
-        if (!scanned) recommendation.setText("<html>Open your bank to scan.</html>");
-        else if (best == null) recommendation.setText("<html>No eligible supported items in your bank for this type.</html>");
-        else recommendation.setText("<html>Suggested: " + best.name + " (" + bank.get(best.itemId) + " in bank; "
-            + best.quantity + " per patch). XP score: " + best.xpScore + ".</html>");
+        if (!scanned) recommendation.setText(AdviceUi.html("Open your bank to scan."));
+        else if (best == null) recommendation.setText(AdviceUi.html("No eligible items found for this patch type."));
+        else recommendation.setText(AdviceUi.html("<b>" + best.name + "</b><br>" + bank.get(best.itemId) + " in bank · "
+            + best.quantity + " per patch<br>XP score: " + best.xpScore));
     }
 
     void update(boolean bankSeen, int farmingLevel, Map<Integer, Integer> items, Map<String, FarmObservation> states)
@@ -109,8 +122,8 @@ final class FarmPlannerPanel extends JPanel
             FarmType selected = (FarmType) category.getSelectedItem();
             if (selected != null) refreshRecommendation(selected);
             long now = java.time.Instant.now().getEpochSecond();
-            stateLabels.forEach((id, label) -> label.setText("<html>" + observations.getOrDefault(id, FarmObservation.unknown()).display(now) + "</html>"));
+            stateLabels.forEach((id, label) -> label.setText(AdviceUi.html(AdviceUi.patchText(observations.getOrDefault(id, FarmObservation.unknown()).display(now)))));
         });
     }
-    void routeStatus(String text) { SwingUtilities.invokeLater(() -> routeStatus.setText("<html>" + text + "</html>")); }
+    void routeStatus(String text) { SwingUtilities.invokeLater(() -> routeStatus.setText(AdviceUi.html(text))); }
 }
