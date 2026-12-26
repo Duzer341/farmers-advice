@@ -2,6 +2,7 @@ package com.farmersadvice;
 
 import java.util.HashMap;
 import java.util.EnumSet;
+import java.util.EnumMap;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ScheduledExecutorService;
@@ -13,6 +14,8 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.Skill;
+import net.runelite.api.WorldType;
+import net.runelite.api.events.GameTick;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.StatChanged;
@@ -21,6 +24,7 @@ import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.Notifier;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.PluginMessage;
@@ -42,6 +46,7 @@ public class FarmersAdvicePlugin extends Plugin
     @Inject private EventBus eventBus;
     @Inject private ConfigManager configManager;
     @Inject private ScheduledExecutorService executor;
+    @Inject private Notifier notifier;
     private static final String CONFIG_GROUP = "farmersadvice";
     private String pendingRoute;
     private Set<WorldPoint> pendingTargets;
@@ -51,6 +56,10 @@ public class FarmersAdvicePlugin extends Plugin
     private FarmersAdvicePanel panel;
     private NavigationButton navButton;
     private volatile boolean running;
+    private final Map<TreePatch, TreePatchStatus> patchStates = new EnumMap<>(TreePatch.class);
+    private final Set<TreePatch> alertedPatches = EnumSet.noneOf(TreePatch.class);
+    private String patchProfile;
+    private int patchRefreshTicks;
 
     @Override protected void startUp()
     {
@@ -82,6 +91,7 @@ public class FarmersAdvicePlugin extends Plugin
                     scanBank(container);
                 else
                     refreshPanel();
+                refreshPatchStates();
             }
             return true;
         });
@@ -96,6 +106,9 @@ public class FarmersAdvicePlugin extends Plugin
         bankSeen = false;
         panel = null;
         navButton = null;
+        patchStates.clear();
+        alertedPatches.clear();
+        patchProfile = null;
     }
 
     @Subscribe public void onGameStateChanged(GameStateChanged event)
@@ -107,6 +120,15 @@ public class FarmersAdvicePlugin extends Plugin
             cancelPendingRoute();
             if (panel != null) panel.routeStatus("Log in and request a route.");
             refreshPanel();
+            patchProfile = null;
+            patchStates.clear();
+            alertedPatches.clear();
+            if (panel != null)
+            {
+                Map<TreePatch, TreePatchStatus> unknown = new EnumMap<>(TreePatch.class);
+                for (TreePatch patch : TreePatch.values()) unknown.put(patch, TreePatchStatus.unknown());
+                panel.updatePatchStates(unknown, java.time.Instant.now().getEpochSecond());
+            }
         }
     }
 
@@ -119,6 +141,55 @@ public class FarmersAdvicePlugin extends Plugin
     @Subscribe public void onStatChanged(StatChanged event)
     {
         if (event.getSkill() == Skill.FARMING) refreshPanel();
+    }
+
+    @Subscribe public void onGameTick(GameTick event)
+    {
+        if (client.getGameState() == GameState.LOGGED_IN && ++patchRefreshTicks >= 25)
+        {
+            patchRefreshTicks = 0;
+            refreshPatchStates();
+        }
+    }
+
+    private void refreshPatchStates()
+    {
+        if (!running || panel == null || client.getGameState() != GameState.LOGGED_IN) return;
+        String profile = configManager.getRSProfileKey();
+        if (profile == null) return;
+        if (!profile.equals(patchProfile))
+        {
+            patchStates.clear();
+            alertedPatches.clear();
+            patchProfile = profile;
+        }
+        long now = java.time.Instant.now().getEpochSecond();
+        Set<WorldType> worldTypes = client.getWorldType();
+        boolean estimateAllowed = worldTypes != null
+            && !(worldTypes.contains(WorldType.SEASONAL) && !worldTypes.contains(WorldType.DEADMAN));
+        Map<TreePatch, TreePatchStatus> updated = new EnumMap<>(TreePatch.class);
+        for (TreePatch patch : TreePatch.values())
+        {
+            TreePatchStatus previous = patchStates.get(patch);
+            TreePatchStatus status = TreePatchStatus.read(
+                configManager.getRSProfileConfiguration("timetracking", patch.trackingKey()), now, estimateAllowed, previous);
+            if (previous != null && (!previous.crop.equals(status.crop)
+                || status.state == TreePatchStatus.State.EMPTY || status.state == TreePatchStatus.State.WEEDS
+                || status.state == TreePatchStatus.State.CHECKED || status.state == TreePatchStatus.State.DEAD))
+                alertedPatches.remove(patch);
+            if (previous != null && previous.state == TreePatchStatus.State.GROWING
+                && previous.crop.equals(status.crop)
+                && !alertedPatches.contains(patch)
+                && (status.state == TreePatchStatus.State.MAY_BE_READY || status.state == TreePatchStatus.State.READY))
+            {
+                notifier.notify("Farmer's Advice: " + patch.label + " " + status.crop + " may be ready. Check the patch.");
+                alertedPatches.add(patch);
+            }
+            updated.put(patch, status);
+        }
+        patchStates.clear();
+        patchStates.putAll(updated);
+        panel.updatePatchStates(updated, now);
     }
 
 

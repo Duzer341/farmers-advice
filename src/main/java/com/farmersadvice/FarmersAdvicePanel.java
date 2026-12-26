@@ -28,6 +28,7 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel xp = new JLabel(" ");
     private final JLabel routeStatus = new JLabel("<html>Select patches, then find a route.</html>");
     private final Map<TreePatch, JCheckBox> boxes = new EnumMap<>(TreePatch.class);
+    private final Map<TreePatch, JLabel> patchStates = new EnumMap<>(TreePatch.class);
 
     FarmersAdvicePanel(Set<TreePatch> enabled, Consumer<Set<TreePatch>> route,
         BiConsumer<TreePatch, Boolean> onChange)
@@ -53,6 +54,10 @@ final class FarmersAdvicePanel extends PluginPanel
             box.addActionListener(e -> onChange.accept(patch, box.isSelected()));
             boxes.put(patch, box);
             content.add(box);
+            JLabel patchState = new JLabel("<html>Unknown — visit with Time Tracking enabled</html>");
+            patchState.setBorder(BorderFactory.createEmptyBorder(0, 22, 6, 0));
+            patchStates.put(patch, patchState);
+            content.add(patchState);
         }
         JButton find = new JButton("Route to closest tree patch");
         find.addActionListener(e -> {
@@ -63,8 +68,14 @@ final class FarmersAdvicePanel extends PluginPanel
         content.add(Box.createVerticalStrut(8));
         content.add(find);
         content.add(routeStatus);
-        content.add(new JLabel("<html>Check access and patch status yourself.</html>"));
+        content.add(new JLabel("<html>Times are estimates; disease can delay growth. Check patch access yourself.</html>"));
         add(content, BorderLayout.NORTH);
+    }
+
+    void updatePatchStates(Map<TreePatch, TreePatchStatus> states, long now)
+    {
+        SwingUtilities.invokeLater(() -> states.forEach((patch, state) ->
+            patchStates.get(patch).setText("<html>" + state.display(now) + "</html>")));
     }
 
     void routeStatus(String message)
