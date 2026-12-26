@@ -14,7 +14,6 @@ import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -22,7 +21,7 @@ import javax.swing.SwingUtilities;
 final class FarmPlannerPanel extends JPanel
 {
     private final List<FarmPatch> patches = FarmPatch.all();
-    private final JComboBox<FarmType> category = new JComboBox<>();
+    private FarmType selectedType = FarmType.HERB;
     private final JLabel recommendation = AdviceUi.detail("Open your bank to scan.");
     private final JLabel routeStatus = AdviceUi.detail("Choose accessible locations below.");
     private final JPanel rows = AdviceUi.column();
@@ -43,13 +42,6 @@ final class FarmPlannerPanel extends JPanel
         setLayout(new BorderLayout());
         JPanel content = AdviceUi.column();
         content.setBorder(BorderFactory.createEmptyBorder(8, 8, 12, 8));
-        content.add(AdviceUi.heading("PATCH TYPE"));
-        AdviceUi.gap(content, 4);
-        for (FarmType type : FarmType.values()) if (type != FarmType.TREE) category.addItem(type);
-        category.addActionListener(e -> rebuild());
-        AdviceUi.fullWidth(category);
-        content.add(category);
-        AdviceUi.gap(content, 10);
         JPanel suggestion = AdviceUi.card();
         suggestion.add(AdviceUi.heading("BANK RECOMMENDATION"));
         AdviceUi.gap(suggestion, 5);
@@ -63,7 +55,7 @@ final class FarmPlannerPanel extends JPanel
         JButton find = AdviceUi.action("Route to closest patch");
         find.addActionListener(e -> {
             List<FarmPatch> selected = new ArrayList<>();
-            FarmType type = (FarmType) category.getSelectedItem();
+            FarmType type = selectedType;
             for (FarmPatch patch : grouped.getOrDefault(type, Collections.emptyList()))
                 if (patch.point != null && enabled.getOrDefault(patch.id, false)) selected.add(patch);
             route.accept(selected);
@@ -80,9 +72,17 @@ final class FarmPlannerPanel extends JPanel
         rebuild();
     }
 
+    void selectType(FarmType type)
+    {
+        if (type == null || type == FarmType.TREE) return;
+        selectedType = type;
+        routeStatus.setText(AdviceUi.html("Choose accessible locations below."));
+        rebuild();
+    }
+
     private void rebuild()
     {
-        FarmType selected = (FarmType) category.getSelectedItem();
+        FarmType selected = selectedType;
         if (selected == null) return;
         refreshRecommendation(selected);
         rows.removeAll();
@@ -119,7 +119,7 @@ final class FarmPlannerPanel extends JPanel
         Map<String, FarmObservation> statesCopy = new LinkedHashMap<>(states);
         SwingUtilities.invokeLater(() -> { scanned = bankSeen; level = farmingLevel; bank = bankCopy;
             observations.clear(); observations.putAll(statesCopy);
-            FarmType selected = (FarmType) category.getSelectedItem();
+            FarmType selected = selectedType;
             if (selected != null) refreshRecommendation(selected);
             long now = java.time.Instant.now().getEpochSecond();
             stateLabels.forEach((id, label) -> label.setText(AdviceUi.html(AdviceUi.patchText(observations.getOrDefault(id, FarmObservation.unknown()).display(now)))));

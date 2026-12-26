@@ -12,7 +12,7 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JTabbedPane;
+import javax.swing.JComboBox;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.PluginPanel;
 
@@ -60,10 +60,30 @@ final class FarmersAdvicePanel extends PluginPanel
         }
         AdviceUi.gap(content, 5);
         content.add(AdviceUi.detail("Times are estimates; disease can delay growth."));
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Trees", content);
-        tabs.addTab("Other plants", otherPlants);
-        add(tabs, BorderLayout.NORTH);
+        JPanel wrapper = AdviceUi.column();
+        wrapper.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
+        wrapper.add(AdviceUi.heading("PATCH TYPE"));
+        AdviceUi.gap(wrapper, 4);
+        JComboBox<FarmType> category = new JComboBox<>(FarmType.values());
+        AdviceUi.fullWidth(category);
+        wrapper.add(category);
+        AdviceUi.gap(wrapper, 4);
+        JPanel selected = new JPanel(new BorderLayout());
+        selected.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        selected.add(content, BorderLayout.NORTH);
+        category.addActionListener(e -> {
+            FarmType type = (FarmType) category.getSelectedItem();
+            selected.removeAll();
+            if (type == FarmType.TREE) selected.add(content, BorderLayout.NORTH);
+            else {
+                otherPlants.selectType(type);
+                selected.add(otherPlants, BorderLayout.NORTH);
+            }
+            selected.revalidate();
+            selected.repaint();
+        });
+        wrapper.add(selected);
+        add(wrapper, BorderLayout.NORTH);
     }
 
     void updatePatchStates(Map<TreePatch, TreePatchStatus> states, long now)

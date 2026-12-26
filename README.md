@@ -4,7 +4,7 @@ An early development preview of a RuneLite farming plugin. It has not been submi
 
 ## Recommendations
 
-Open your bank while logged in and open Farmer's Advice in the RuneLite sidebar. The **Trees** tab recommends a supported regular tree sapling. The **Other plants** tab lets you choose a patch type and suggests a supported seed, sapling or other planting item in your bank for your base Farming level, provided you have enough for one patch. Categories include herbs, allotments, flowers, fruit trees, hardwood trees, hops, bushes and several specialist patches. The catalog is a preview and may not include every game item or special planting rule.
+Open your bank while logged in and open Farmer's Advice in the RuneLite sidebar. Choose a patch type in the sidebar to see its recommendation and locations. The plugin suggests a supported seed, sapling or other planting item in your bank for your base Farming level, provided you have enough for one patch. Categories include herbs, allotments, flowers, fruit trees, hardwood trees, hops, bushes and several specialist patches. The catalog is a preview and may not include every game item or special planting rule.
 
 The XP score compares a healthy planting, relevant health-check XP and, where yields vary, generally one harvested item. Fruit tree scores include six fruits. Actual yields, bonuses, regrowth, disease, travel and time can change which choice is best; this is not an XP-per-hour calculation. Bank data is session-only and can become stale. Inventory and Seed Vault are not scanned. Tree seeds must first be grown into saplings; preparation advice is planned.
 
