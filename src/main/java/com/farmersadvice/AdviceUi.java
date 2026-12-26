@@ -58,6 +58,11 @@ final class AdviceUi
         return "<html><p width='120'>" + text + "</p></html>";
     }
 
+    static String xp(double value)
+    {
+        return java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(Math.round(value)) + " XP";
+    }
+
     static String patchText(String text)
     {
         return text.replace("Unknown — visit with Time Tracking enabled", "Unknown — visit patch")

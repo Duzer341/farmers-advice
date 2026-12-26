@@ -110,7 +110,7 @@ final class FarmPlannerPanel extends JPanel
         if (!scanned) recommendation.setText(AdviceUi.html("Open your bank to scan."));
         else if (best == null) recommendation.setText(AdviceUi.html("No eligible items found for this patch type."));
         else recommendation.setText(AdviceUi.html("<b>" + best.name + "</b><br>" + bank.get(best.itemId) + " available · "
-            + best.quantity + " per patch<br>XP score: " + best.xpScore));
+            + best.quantity + " per patch<br>" + AdviceUi.xp(best.xpScore) + " estimated"));
     }
 
     void update(boolean bankSeen, int farmingLevel, Map<Integer, Integer> items, Map<String, FarmObservation> states)

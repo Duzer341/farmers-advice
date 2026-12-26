@@ -509,7 +509,7 @@ public class FarmersAdvicePlugin extends Plugin
         FarmCrop crop = advicePlan.crop;
         String quantities = inventory.getOrDefault(crop.itemId, 0) + " in inventory · "
             + (bankSeen ? bank.getOrDefault(crop.itemId, 0) + " in bank" : "bank not scanned");
-        panel.updateHome("Plant " + crop.name, "Estimated XP score: " + crop.xpScore
+        panel.updateHome("Plant " + crop.name, AdviceUi.xp(crop.xpScore) + " estimated"
             + "<br>" + quantities, destination, message, buttonEnabled);
     }
 

@@ -180,7 +180,7 @@ final class FarmersAdvicePanel extends PluginPanel
                 + " · Farming " + farmingLevel : "Open your bank to scan."));
             status.setToolTipText(scanned ? "Oak: " + oakCount + " · Willow: " + willowCount : null);
             advice.setText(!scanned ? "No bank scan yet" : best != null ? best.name : "No eligible saplings");
-            xp.setText(AdviceUi.html(best == null ? " " : "Healthy tree XP: " + best.xp));
+            xp.setText(AdviceUi.html(best == null ? " " : AdviceUi.xp(best.xp) + " estimated"));
         });
     }
 }
