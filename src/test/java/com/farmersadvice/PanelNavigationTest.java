@@ -156,7 +156,7 @@ public class PanelNavigationTest
         SwingUtilities.invokeAndWait(() -> assertEquals(2, find(ref.get(), JLabel.class).stream()
             .filter(l -> "Complete".equals(l.getToolTipText())).count()));
     }
-    @Test public void storageShowsEachScanAndCompletesOnlyWhenBothAreKnown() throws Exception
+    @Test public void storageStepCompletesForBankWhileInventoryRemainsIndependent() throws Exception
     {
         AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
@@ -171,13 +171,15 @@ public class PanelNavigationTest
             List<JLabel> labels = find(ref.get(), JLabel.class);
             assertTrue(labels.stream().anyMatch(l -> l.getText().contains("✓ Bank: scanned")));
             assertTrue(labels.stream().anyMatch(l -> l.getText().contains("○ Inventory: waiting")));
-            ref.get().update(true, true, true, 50, 0, 0, null);
-        });
-        SwingUtilities.invokeAndWait(() -> {
-            List<JLabel> labels = find(ref.get(), JLabel.class);
-            assertTrue(labels.stream().anyMatch(l -> l.getText().contains("✓ Inventory: scanned")));
             find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Back to setup")).findFirst().get().doClick();
             assertEquals(1, find(ref.get(), JLabel.class).stream().filter(l -> "Complete".equals(l.getToolTipText())).count());
+            ref.get().update(true, true, false, 50, 0, 0, null);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(0, find(ref.get(), JLabel.class).stream().filter(l -> "Complete".equals(l.getToolTipText())).count());
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("1. Scan storage")).findFirst().get().doClick();
+            List<JLabel> labels = find(ref.get(), JLabel.class);
+            assertTrue(labels.stream().anyMatch(l -> l.getText().contains("✓ Inventory: scanned")));
         });
     }
     @Test public void recommendationRewrapsWhenSidebarWidthChanges() throws Exception

@@ -562,10 +562,10 @@ final class FarmersAdvicePanel extends PluginPanel
     void update(boolean scanned, boolean inventoryScanned, boolean bankScanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
     {
         SwingUtilities.invokeLater(() -> {
-            setStepStatus(setupStorageCheck, inventoryScanned && bankScanned);
+            setStepStatus(setupStorageCheck, bankScanned);
             setScanStatus(setupInventoryStatus, "Inventory", inventoryScanned, "waiting to scan");
             setScanStatus(setupBankStatus, "Bank", bankScanned, "open your bank to scan");
-            status.setText(AdviceUi.html(scanned ? (bankScanned ? "Bank and inventory" : "Inventory · bank not scanned")
+            status.setText(AdviceUi.html(scanned ? (bankScanned ? (inventoryScanned ? "Bank and inventory" : "Bank · inventory not scanned") : "Inventory · bank not scanned")
                 + " · Farming " + farmingLevel : "Open your bank to scan."));
             status.setToolTipText(scanned ? "Oak: " + oakCount + " · Willow: " + willowCount : null);
             advice.setText(!scanned ? "No bank scan yet" : best != null ? best.name : "No eligible saplings");
