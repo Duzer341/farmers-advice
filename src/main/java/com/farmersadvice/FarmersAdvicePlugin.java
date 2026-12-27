@@ -712,8 +712,9 @@ public class FarmersAdvicePlugin extends Plugin
         {
             cancelAdvice();
             panel.clearRun();
-            panel.updateHome("No planting suggestion", "No eligible items and enabled patches found.",
-                bankSeen ? "Check your bank, inventory and patch settings." : "Open your bank and check patch settings.", "", false);
+            panel.updateHome(bankSeen ? "No planting suggestion" : "Open your bank",
+                bankSeen ? "No eligible items and enabled patches found." : "Scan your bank to see planting advice.",
+                "", "", false);
             return;
         }
         WorldPoint player = client.getLocalPlayer().getWorldLocation();

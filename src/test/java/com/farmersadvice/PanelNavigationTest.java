@@ -134,6 +134,9 @@ public class PanelNavigationTest
             assertTrue(selected.isEmpty());
         });
         SwingUtilities.invokeAndWait(() -> {
+            assertFalse(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Ardougne farm")));
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Settings")).findFirst().get().doClick();
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Suggested farms")).findFirst().get().doClick();
             assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Ardougne farm")));
             assertTrue(selected.isEmpty());
             find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Add suggested patches")).findFirst().get().doClick();

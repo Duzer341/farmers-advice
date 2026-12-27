@@ -43,7 +43,8 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel homeDestination = AdviceUi.detail(" ");
     private final JLabel homeMessage = AdviceUi.detail(" ");
     private final JPanel travelRows = AdviceUi.column();
-    private final JLabel personalHeading = AdviceUi.heading("TRAVEL OPPORTUNITIES");
+    private final JLabel personalHeading = AdviceUi.heading("SUGGESTED FARMS");
+    private final JPanel runSection = AdviceUi.column();
     private Consumer<TravelOpportunity> addOpportunity = ignored -> { };
     private final Map<String, JLabel> travelFeedback = new HashMap<>();
     private String travelKey = null;
@@ -207,28 +208,20 @@ final class FarmersAdvicePanel extends PluginPanel
         home.add(homeRoute);
         home.add(homeMessage);
         AdviceUi.gap(home, 10);
-        personalHeading.setForeground(new Color(221, 171, 93));
-        personalHeading.setVisible(true);
-        travelRows.setVisible(false);
-        home.add(personalHeading);
-        JButton scanTravel = AdviceUi.action("Find convenient farms");
-        scanTravel.addActionListener(e -> travelScan.run());
-        home.add(scanTravel);
-        home.add(travelScanStatus);
-        AdviceUi.fullWidth(travelRows);
-        home.add(travelRows);
-        AdviceUi.gap(home, 4);
         JLabel runHeading = AdviceUi.heading("PLAN YOUR RUN");
         runHeading.setForeground(new Color(221, 171, 93));
-        home.add(runHeading);
-        home.add(AdviceUi.detail("Choose extra patches to include."));
+        runSection.add(runHeading);
+        runSection.add(AdviceUi.detail("Choose extra patches to include."));
         AdviceUi.fullWidth(runView);
         runView.addActionListener(e -> rebuildRunRows());
-        home.add(runView);
-        home.add(runRows);
-        home.add(packing);
-        home.add(runRouteStatus);
-        AdviceUi.gap(home, 14);
+        runSection.add(runView);
+        runSection.add(runRows);
+        runSection.add(packing);
+        runSection.add(runRouteStatus);
+        AdviceUi.gap(runSection, 14);
+        runSection.setVisible(false);
+        AdviceUi.fullWidth(runSection);
+        home.add(runSection);
         JLabel also = AdviceUi.heading("ALSO TO CONSIDER");
         also.setForeground(new Color(221, 171, 93));
         home.add(also);
@@ -246,7 +239,8 @@ final class FarmersAdvicePanel extends PluginPanel
         JPanel storagePage = AdviceUi.column();
         JPanel locationsPage = AdviceUi.column();
         JPanel distancePage = AdviceUi.column();
-        for (JPanel page : new JPanel[]{setupPage, storagePage, locationsPage, distancePage})
+        JPanel travelPage = AdviceUi.column();
+        for (JPanel page : new JPanel[]{setupPage, storagePage, locationsPage, distancePage, travelPage})
             page.setBorder(BorderFactory.createEmptyBorder(10, 8, 12, 8));
 
         JPanel welcome = AdviceUi.card();
@@ -329,6 +323,9 @@ final class FarmersAdvicePanel extends PluginPanel
         JLabel presetStatus = AdviceUi.detail(" ");
         locationsPage.add(applyRecommended); locationsPage.add(presetStatus);
         AdviceUi.gap(locationsPage, 6);
+        JButton setupTravelSuggestions = AdviceUi.action("Find farms for my travel");
+        locationsPage.add(setupTravelSuggestions);
+        AdviceUi.gap(locationsPage, 6);
         locationsPage.add(advanced); AdviceUi.gap(locationsPage, 6); locationsPage.add(locationsBack);
         applyRecommended.addActionListener(e -> {
             Set<TreePatch> defaults = EnumSet.of(TreePatch.LUMBRIDGE, TreePatch.VARROCK, TreePatch.FALADOR);
@@ -363,10 +360,26 @@ final class FarmersAdvicePanel extends PluginPanel
         JButton distanceBack = AdviceUi.action("Save and return to setup");
         distancePage.add(distanceBack);
 
+        personalHeading.setForeground(new Color(221, 171, 93));
+        travelPage.add(personalHeading);
+        AdviceUi.gap(travelPage, 6);
+        travelPage.add(responsiveText(travelPage, "Find farms using your Shortest Path travel settings. Review access before adding patches."));
+        AdviceUi.gap(travelPage, 6);
+        JButton scanTravel = AdviceUi.action("Find convenient farms");
+        scanTravel.addActionListener(e -> travelScan.run());
+        travelPage.add(scanTravel);
+        travelPage.add(travelScanStatus);
+        AdviceUi.gap(travelPage, 8);
+        AdviceUi.fullWidth(travelRows);
+        travelPage.add(travelRows);
+        JButton travelBack = AdviceUi.action("Back");
+        travelPage.add(travelBack);
+        final boolean[] travelFromSetup = { false };
+        JButton openTravelSuggestions = AdviceUi.action("Suggested farms");
         JButton openSetup = AdviceUi.action("Setup & scan status");
         JButton doneChoosing = AdviceUi.action("Save choices and return");
         doneChoosing.setVisible(false);
-        settingsPage.add(back); settingsPage.add(openSetup); settingsPage.add(doneChoosing); settingsPage.add(wrapper);
+        settingsPage.add(back); settingsPage.add(openSetup); settingsPage.add(openTravelSuggestions); settingsPage.add(doneChoosing); settingsPage.add(wrapper);
         Consumer<JPanel> showPage = page -> {
             outer.removeAll(); outer.add(page, BorderLayout.NORTH);
             outer.revalidate(); outer.repaint();
@@ -375,6 +388,9 @@ final class FarmersAdvicePanel extends PluginPanel
         Runnable showSetup = () -> showPage.accept(setupPage);
         Runnable showSettings = () -> showPage.accept(settingsPage);
         settings.addActionListener(e -> { doneChoosing.setVisible(false); showSettings.run(); });
+        openTravelSuggestions.addActionListener(e -> { travelFromSetup[0] = false; showPage.accept(travelPage); });
+        setupTravelSuggestions.addActionListener(e -> { travelFromSetup[0] = true; showPage.accept(travelPage); });
+        travelBack.addActionListener(e -> { if (travelFromSetup[0]) showPage.accept(locationsPage); else showSettings.run(); });
         storageStep.addActionListener(e -> showPage.accept(storagePage));
         locationsStep.addActionListener(e -> showPage.accept(locationsPage));
         distanceStep.addActionListener(e -> showPage.accept(distancePage));
@@ -503,7 +519,6 @@ final class FarmersAdvicePanel extends PluginPanel
             travelKey = key.toString();
             travelRows.removeAll();
             travelFeedback.clear();
-            personalHeading.setVisible(true);
             travelRows.setVisible(!snapshot.isEmpty());
             for (TravelOpportunity option : snapshot)
             {
@@ -513,7 +528,7 @@ final class FarmersAdvicePanel extends PluginPanel
                 JButton add = AdviceUi.action("Add suggested patches");
                 add.addActionListener(e -> addOpportunity.accept(option));
                 row.add(add);
-                JLabel feedback = responsiveText(row, "Previously disabled patches stay off; review them in Settings.");
+                JLabel feedback = responsiveText(row, "Disabled patches stay off.");
                 travelFeedback.put(option.id, feedback);
                 row.add(feedback);
                 AdviceUi.fullWidth(row); travelRows.add(row); AdviceUi.gap(travelRows, 5);
@@ -590,6 +605,7 @@ final class FarmersAdvicePanel extends PluginPanel
                 && runBank.equals(bankCopy) && runInventory.equals(inventoryCopy) && runBankSeen == bankSeen
                 && sameRunOptions(runOptions, snapshot)) return;
             runFirst = first; runPrimary = primary; runOptions = snapshot;
+            runSection.setVisible(true);
             runBank = bankCopy; runInventory = inventoryCopy; runBankSeen = bankSeen;
             Set<String> available = new HashSet<>();
             for (RunOption option : snapshot) available.add(option.id);
@@ -611,6 +627,7 @@ final class FarmersAdvicePanel extends PluginPanel
     {
         SwingUtilities.invokeLater(() -> {
             runFirst = null; runPrimary = null; runOptions = java.util.Collections.emptyList();
+            runSection.setVisible(false);
             runSelected.clear(); rebuildRunRows();
         });
     }
