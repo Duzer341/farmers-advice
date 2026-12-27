@@ -31,7 +31,7 @@ public class PanelNavigationTest
             JComboBox selector = selectors.get(0);
             assertEquals(FarmType.TREE, selector.getSelectedItem());
             selector.setSelectedItem(FarmType.HERB);
-            JCheckBox first = find(panel, JCheckBox.class).get(0);
+            JCheckBox first = find(panel, JCheckBox.class).stream().filter(b -> !b.getText().contains("Prefer nearby")).findFirst().get();
             String location = first.getText();
             first.doClick();
             find(panel, JButton.class).stream().filter(b -> b.getText().equals("Route to closest patch")).findFirst().get().doClick();
@@ -343,6 +343,28 @@ public class PanelNavigationTest
             current.getParent().setSize(160, 500);
             current.dispatchEvent(new java.awt.event.ComponentEvent(current, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
             assertTrue(current.getText().contains("width='130'"));
+        });
+    }
+
+    @Test public void nearbyPreferenceAndHigherXpAlternativeAreAvailable() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        AtomicReference<Boolean> preference = new AtomicReference<>();
+        java.util.concurrent.atomic.AtomicInteger routes = new java.util.concurrent.atomic.AtomicInteger();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, 150, ignored -> { }, false, false, ignored -> { }, () -> { }));
+            ref.get().setNearbyPreference(true, preference::set);
+            ref.get().setHigherXpHandler(routes::incrementAndGet);
+            ref.get().updateHigherXp(FarmCropCatalog.best(FarmType.TREE, 47, Collections.singletonMap(net.runelite.api.gameval.ItemID.PLANTPOT_MAPLE_SAPLING, 1)));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            JButton higher = find(ref.get(), JButton.class).stream().filter(b -> b.getText().contains("Higher XP: Maple sapling")).findFirst().get();
+            assertTrue(higher.isVisible()); higher.doClick(); assertEquals(1, routes.get());
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Settings")).findFirst().get().doClick();
+            JCheckBox preferenceBox = find(ref.get(), JCheckBox.class).stream().filter(b -> b.getText().contains("Prefer nearby")).findFirst().get();
+            preferenceBox.doClick(); assertEquals(Boolean.FALSE, preference.get());
         });
     }
 

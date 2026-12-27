@@ -70,6 +70,8 @@ public class FarmersAdvicePlugin extends Plugin
     private String adviceQuery;
     private String adviceKey;
     private AdvicePlan advicePlan;
+    private AdvicePlan higherXpPlan, pendingHigherPlan;
+    private boolean nearbyAdvice, pendingHigherXp;
     private WorldPoint adviceReachable;
     private WorldPoint adviceTarget;
     private String adviceLocation;
@@ -146,6 +148,11 @@ public class FarmersAdvicePlugin extends Plugin
             step -> configManager.setConfiguration(CONFIG_GROUP, "setup" + ("locations".equals(step) ? "Locations" : "Travel") + "Done", true),
             () -> configManager.setConfiguration(CONFIG_GROUP, "setupCompleted", true));
         panel.setAlsoToggleHandler(this::toggleAlsoRoute);
+        panel.setNearbyPreference(preferNearby(), value -> {
+            configManager.setConfiguration(CONFIG_GROUP, "preferNearby", value);
+            clientThread.invokeLater(this::refreshAdvice);
+        });
+        panel.setHigherXpHandler(this::requestHigherXpRoute);
         panel.setHighlightHandler(supplyOverlay::setMissing);
         overlayManager.add(supplyOverlay);
         panel.setTravelHandler(this::addTravelOpportunity);
@@ -292,7 +299,7 @@ public class FarmersAdvicePlugin extends Plugin
             WorldPoint position = client.getLocalPlayer() == null ? null : client.getLocalPlayer().getWorldLocation();
             if (position != null && !position.equals(lastTrackedPosition)) {
                 lastTrackedPosition = position;
-                if (panel != null) updateTrackedPatches(enabledTrees(), enabledOtherPatches());
+                if (panel != null) refreshAdvice();
             }
         }
         if (++adviceRecheckTicks >= 120 && adviceQuery == null)
@@ -468,6 +475,25 @@ public class FarmersAdvicePlugin extends Plugin
             eventBus.post(ShortestPathProtocol.query(id, pendingTargets));
     }
 
+    private void requestHigherXpRoute()
+    {
+        clientThread.invokeLater(() -> {
+            if (!running || panel == null || higherXpPlan == null) return;
+            AdvicePlan plan = higherXpPlan;
+            cancelAlsoClear(); cancelPendingRoute();
+            pendingHigherXp = true; pendingHigherPlan = plan;
+            pendingTargets = new HashSet<>(plan.destinations.keySet());
+            String id = "farmers-advice-higher-" + UUID.randomUUID(); pendingRoute = id;
+            routeTimeout = executor.schedule(() -> clientThread.invokeLater(() -> {
+                if (running && id.equals(pendingRoute)) {
+                    cancelPendingRoute();
+                    if (panel != null) panel.higherXpStatus("No response. Enable Shortest Path and try again.");
+                }
+            }), 20, TimeUnit.SECONDS);
+            eventBus.post(ShortestPathProtocol.query(id, pendingTargets));
+        });
+    }
+
     private void requestFarmRoute(List<FarmPatch> selection)
     {
         List<FarmPatch> snapshot = new java.util.ArrayList<>(selection);
@@ -572,8 +598,10 @@ public class FarmersAdvicePlugin extends Plugin
                 boolean isFarmRoute = pendingFarmTargets != null;
                 WorldPoint also = pendingAlso;
                 boolean toggle = pendingAlsoToggle;
+                boolean higher = pendingHigherXp;
                 cancelPendingRoute();
-                if (also != null && panel != null) { if (toggle) panel.resetAlsoRoute(failure); else panel.alsoRouteStatus(also, failure); }
+                if (higher && panel != null) panel.higherXpStatus(failure);
+                else if (also != null && panel != null) { if (toggle) panel.resetAlsoRoute(failure); else panel.alsoRouteStatus(also, failure); }
                 else if (isFarmRoute && otherPanel != null) otherPanel.routeStatus(failure);
                 else if (panel != null) panel.routeStatus(failure);
                 return;
@@ -583,12 +611,19 @@ public class FarmersAdvicePlugin extends Plugin
             TreePatch patch = farmPatch == null ? TreePatch.at(target) : null;
             WorldPoint also = pendingAlso;
             boolean toggle = pendingAlsoToggle;
+            boolean higher = pendingHigherXp;
+            AdvicePlan higherPlan = pendingHigherPlan;
             cancelPendingRoute();
             cancelAlsoClear();
             activeAlso = toggle ? also : null; activeAlsoTarget = toggle ? reachable : null;
             if (!toggle && panel != null) panel.resetAlsoRoute(" ");
             eventBus.post(ShortestPathProtocol.path(reachable));
-            if (also != null && panel != null) panel.alsoRouteStatus(also, "Route shown. Check the patch on arrival.");
+            if (higher && panel != null) {
+                PlantingSupplies supplies = PlantingSupplies.forCrop(higherPlan.crop, inventory.getOrDefault(higherPlan.crop.itemId, 0), inventorySeen,
+                    bank.getOrDefault(higherPlan.crop.itemId, 0), bankSeen, vault.getOrDefault(higherPlan.crop.itemId, 0), vaultSeen, true);
+                panel.higherXpStatus("Route to " + higherPlan.destinations.get(target) + ". " + supplies.instruction);
+            }
+            else if (also != null && panel != null) panel.alsoRouteStatus(also, "Route shown. Check the patch on arrival.");
             else if (farmPatch != null && otherPanel != null) otherPanel.routeStatus("Route requested: " + farmPatch.label + ". Check access and patch status.");
             else if (panel != null && patch != null) panel.routeStatus("Route requested: " + patch.label + ". Check patch status.");
         });
@@ -599,6 +634,7 @@ public class FarmersAdvicePlugin extends Plugin
         pendingRoute = null;
         pendingAlso = null;
         pendingAlsoToggle = false;
+        pendingHigherXp = false; pendingHigherPlan = null;
         pendingTargets = null;
         pendingFarmTargets = null;
         if (routeTimeout != null) routeTimeout.cancel(false);
@@ -885,7 +921,7 @@ public class FarmersAdvicePlugin extends Plugin
             cancelAdvice();
             panel.updateHome("Open your bank", "Open your bank or check your inventory for planting advice.", "", "", false);
             panel.updateAlso("Open your bank and visit patches to refresh advice.", null);
-            panel.clearRun();
+            panel.clearRun(); panel.updateHigherXp(null); higherXpPlan = null;
             return;
         }
         int level = client.getRealSkillLevel(Skill.FARMING);
@@ -894,7 +930,19 @@ public class FarmersAdvicePlugin extends Plugin
         updateAlsoAdvice(trees, other);
         updateTrackedPatches(trees, other);
         Map<Integer, Integer> available = Holdings.combined(bank, inventory, vault);
-        AdvicePlan next = AdvicePlan.choose(level, available, trees, other, patchStates, farmStates, allFarmPatches);
+        AdvicePlan highest = AdvicePlan.choose(level, available, trees, other, patchStates, farmStates, allFarmPatches);
+        WorldPoint player = client.getLocalPlayer().getWorldLocation();
+        if (player == null) {
+            cancelAdvice(); higherXpPlan = null; panel.updateHigherXp(null); panel.clearRun();
+            panel.updateHome("Location unavailable", "Waiting for your location to refresh advice.", "", "", false);
+            return;
+        }
+        AdvicePlan near = preferNearby() && inventorySeen ? AdvicePlan.nearby(level, inventory, player, nearbyTiles(),
+            trees, other, patchStates, farmStates, allFarmPatches) : null;
+        AdvicePlan next = near != null ? near : highest;
+        nearbyAdvice = near != null;
+        higherXpPlan = near != null && highest != null && highest.crop.xpScore > near.crop.xpScore ? highest : null;
+        panel.updateHigherXp(higherXpPlan == null ? null : higherXpPlan.crop);
         if (next == null)
         {
             cancelAdvice();
@@ -904,9 +952,7 @@ public class FarmersAdvicePlugin extends Plugin
                 "", "", false);
             return;
         }
-        WorldPoint player = client.getLocalPlayer().getWorldLocation();
-        if (player == null) return;
-        String key = next.crop.itemId + ":" + bank.getOrDefault(next.crop.itemId, 0) + ":"
+        String key = nearbyAdvice + ":" + next.crop.itemId + ":" + bank.getOrDefault(next.crop.itemId, 0) + ":"
             + inventory.getOrDefault(next.crop.itemId, 0) + ":" + vault.getOrDefault(next.crop.itemId, 0) + ":" + vaultSeen + ":" + inventorySeen + ":" + bankSeen + ":" + next.destinations.keySet() + ":" + player.getPlane()
             + ":" + (player.getX() / 16) + ":" + (player.getY() / 16);
         advicePlan = next;
@@ -1004,6 +1050,11 @@ public class FarmersAdvicePlugin extends Plugin
         panel.updateTrackedPatches(items);
     }
 
+    private boolean preferNearby()
+    {
+        return !"false".equalsIgnoreCase(configManager.getConfiguration(CONFIG_GROUP, "preferNearby"));
+    }
+
     private int nearbyTiles()
     {
         String value = configManager.getConfiguration(CONFIG_GROUP, "nearbyTiles");
@@ -1043,8 +1094,9 @@ public class FarmersAdvicePlugin extends Plugin
         adviceLocation = advicePlan.destinations.get(target);
         adviceReachable = (WorldPoint) message.getData().get("target");
         int walk = ShortestPathProtocol.walkingTiles(message);
+        String distanceText = walk < 0 ? "Walking distance unavailable; check the route." : "About " + walk + " walking tiles. Check the patch.";
         showAdvice(adviceLocation + " · " + advicePlan.crop.type + " patch",
-            walk < 0 ? "Walking distance unavailable; check the route." : "About " + walk + " walking tiles. Check the patch.", true);
+            nearbyAdvice ? "Nearby by map. " + distanceText : distanceText, true);
         refreshAdvice();
     }
 

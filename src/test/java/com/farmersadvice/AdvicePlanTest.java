@@ -54,6 +54,49 @@ public class AdvicePlanTest
         assertNull(AdvicePlan.choose(31, bank, EnumSet.noneOf(TreePatch.class), selected,
             Collections.emptyMap(), states, FarmPatch.all()));
     }
+    @Test public void nearbyPrefersKnownEmptyPatchWithCarriedSeedsOverStoredHighXp()
+    {
+        long now = 1_700_000_000L;
+        FarmPatch patch = FarmPatch.all().stream().filter(p -> p.id.equals("FARMING_GUILD_ALLOTMENT_N")).findFirst().get();
+        Map<String, FarmObservation> states = new HashMap<>();
+        states.put(patch.id, FarmObservation.read(FarmType.ALLOTMENT.implementation, "3:" + now, now, true, null));
+        Map<Integer, Integer> carried = Collections.singletonMap(ItemID.POTATO_SEED, 3);
+        Map<Integer, Integer> all = new HashMap<>(carried); all.put(ItemID.PLANTPOT_MAPLE_SAPLING, 1);
+        Set<String> enabled = Collections.singleton(patch.id);
+        AdvicePlan near = AdvicePlan.nearby(47, carried, patch.point, 50, EnumSet.of(TreePatch.FALADOR), enabled,
+            Collections.emptyMap(), states, FarmPatch.all());
+        assertNotNull(near); assertEquals("Potato seed", near.crop.name); assertTrue(near.destinations.containsKey(patch.point));
+        assertEquals("Maple sapling", AdvicePlan.choose(47, all, EnumSet.of(TreePatch.FALADOR), enabled,
+            Collections.emptyMap(), states, FarmPatch.all()).crop.name);
+        assertNull(AdvicePlan.nearby(47, Collections.singletonMap(ItemID.POTATO_SEED, 2), patch.point, 50,
+            EnumSet.noneOf(TreePatch.class), enabled, Collections.emptyMap(), states, FarmPatch.all()));
+        assertNull(AdvicePlan.nearby(47, carried, patch.point, 50, EnumSet.noneOf(TreePatch.class),
+            Collections.emptySet(), Collections.emptyMap(), states, FarmPatch.all()));
+        assertNull(AdvicePlan.nearby(44, carried, patch.point, 50, EnumSet.noneOf(TreePatch.class),
+            enabled, Collections.emptyMap(), states, FarmPatch.all()));
+        assertNull(AdvicePlan.nearby(47, carried, TreePatch.FALADOR.point, 50, EnumSet.noneOf(TreePatch.class),
+            enabled, Collections.emptyMap(), states, FarmPatch.all()));
+        states.clear();
+        assertNull(AdvicePlan.nearby(47, carried, patch.point, 50, EnumSet.noneOf(TreePatch.class),
+            enabled, Collections.emptyMap(), states, FarmPatch.all()));
+    }
+
+    @Test public void nearbyRejectsOccupiedAndDifferentPlaneAndSupportsTrees()
+    {
+        long now = 1_700_000_000L;
+        Map<TreePatch, TreePatchStatus> states = new EnumMap<>(TreePatch.class);
+        states.put(TreePatch.FALADOR, TreePatchStatus.read("8:" + now, now, true));
+        Map<Integer, Integer> carried = Collections.singletonMap(ItemID.PLANTPOT_OAK_SAPLING, 1);
+        assertNull(AdvicePlan.nearby(47, carried, TreePatch.FALADOR.point, 50, EnumSet.of(TreePatch.FALADOR),
+            Collections.emptySet(), states, Collections.emptyMap(), FarmPatch.all()));
+        states.put(TreePatch.FALADOR, TreePatchStatus.read("3:" + now, now, true));
+        assertNotNull(AdvicePlan.nearby(47, carried, TreePatch.FALADOR.point, 50, EnumSet.of(TreePatch.FALADOR),
+            Collections.emptySet(), states, Collections.emptyMap(), FarmPatch.all()));
+        net.runelite.api.coords.WorldPoint upstairs = new net.runelite.api.coords.WorldPoint(TreePatch.FALADOR.point.getX(), TreePatch.FALADOR.point.getY(), 1);
+        assertNull(AdvicePlan.nearby(47, carried, upstairs, 50, EnumSet.of(TreePatch.FALADOR),
+            Collections.emptySet(), states, Collections.emptyMap(), FarmPatch.all()));
+    }
+
     @Test public void doesNotRouteToGuildHerbPatchBeforeItsLevelGate()
     {
         Set<String> enabled = Collections.singleton("FARMING_GUILD_HERB");

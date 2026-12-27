@@ -19,6 +19,44 @@ final class AdvicePlan
         this.destinations = destinations;
     }
 
+    /** Prefer the nearest enabled patch last observed empty or weedy, with enough carried supplies. */
+    static AdvicePlan nearby(int level, Map<Integer, Integer> inventory, WorldPoint player, int limit,
+        Set<TreePatch> trees, Set<String> enabled, Map<TreePatch, TreePatchStatus> treeStates,
+        Map<String, FarmObservation> states, List<FarmPatch> patches)
+    {
+        if (player == null) return null;
+        AdvicePlan best = null;
+        int distance = Integer.MAX_VALUE;
+        for (TreePatch patch : TreePatch.values())
+        {
+            TreePatchStatus state = treeStates.get(patch);
+            if (!trees.contains(patch) || level < patch.minimumLevel || state == null
+                || (state.state != TreePatchStatus.State.EMPTY && state.state != TreePatchStatus.State.WEEDS)) continue;
+            FarmCrop crop = FarmCropCatalog.best(FarmType.TREE, level, inventory);
+            int d = distance(player, patch.point, limit);
+            if (crop != null && d != Integer.MAX_VALUE && (d < distance || (d == distance && best != null && crop.xpScore > best.crop.xpScore)))
+            { distance = d; best = new AdvicePlan(crop, java.util.Collections.singletonMap(patch.point, patch.label)); }
+        }
+        for (FarmPatch patch : patches)
+        {
+            FarmObservation state = states.get(patch.id);
+            if (!enabled.contains(patch.id) || !patch.allowedAtLevel(level) || patch.point == null || state == null
+                || (state.state != FarmObservation.State.EMPTY && state.state != FarmObservation.State.WEEDS)) continue;
+            FarmCrop crop = FarmCropCatalog.best(patch.type, level, inventory);
+            int d = distance(player, patch.point, limit);
+            if (crop != null && d != Integer.MAX_VALUE && (d < distance || (d == distance && best != null && crop.xpScore > best.crop.xpScore)))
+            { distance = d; best = new AdvicePlan(crop, java.util.Collections.singletonMap(patch.point, patch.label)); }
+        }
+        return best;
+    }
+
+    private static int distance(WorldPoint a, WorldPoint b, int limit)
+    {
+        if (a.getPlane() != b.getPlane()) return Integer.MAX_VALUE;
+        int d = Math.max(Math.abs(a.getX() - b.getX()), Math.abs(a.getY() - b.getY()));
+        return d <= limit ? d : Integer.MAX_VALUE;
+    }
+
     static AdvicePlan choose(int level, Map<Integer, Integer> bank, Set<TreePatch> treeEnabled,
         Set<String> otherEnabled, Map<TreePatch, TreePatchStatus> treeStates,
         Map<String, FarmObservation> otherStates, List<FarmPatch> patches)

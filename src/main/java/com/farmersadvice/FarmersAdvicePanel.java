@@ -62,6 +62,11 @@ final class FarmersAdvicePanel extends PluginPanel
     private String trackedKey;
     private Consumer<Set<Integer>> highlightHandler = ignored -> { };
     private final JPanel moreReadyRows = AdviceUi.column();
+    private final JButton higherXp = AdviceUi.action("");
+    private final JLabel higherXpStatus = AdviceUi.detail(" ");
+    private final JCheckBox preferNearby = new JCheckBox("Prefer nearby patches");
+    private Consumer<Boolean> preferenceHandler = ignored -> { };
+    private Runnable higherXpRoute = () -> { };
     private final JPanel alsoCard = AdviceUi.card();
     private final JLabel readyRouteStatus = AdviceUi.detail(" ");
     private final JLabel currentRouteStatus = AdviceUi.detail(" ");
@@ -255,6 +260,10 @@ final class FarmersAdvicePanel extends PluginPanel
         alsoCard.add(alsoStatus);
         AdviceUi.fullWidth(alsoCard);
         home.add(alsoCard);
+        higherXp.setVisible(false);
+        higherXp.setHorizontalAlignment(JButton.LEFT);
+        higherXp.addActionListener(e -> { higherXpStatus.setText(homeHtml("Finding route…")); higherXpRoute.run(); });
+        home.add(higherXp); home.add(higherXpStatus);
         home.add(moreReadyRows);
         home.add(readyRouteStatus);
         AdviceUi.gap(home, 12);
@@ -377,7 +386,10 @@ final class FarmersAdvicePanel extends PluginPanel
         JButton openSetup = AdviceUi.action("Setup & scan status");
         JButton doneChoosing = AdviceUi.action("Save choices and return");
         doneChoosing.setVisible(false);
-        settingsPage.add(back); settingsPage.add(openSetup); settingsPage.add(openTravelSuggestions); settingsPage.add(doneChoosing); settingsPage.add(wrapper);
+        preferNearby.setToolTipText("Prioritize empty nearby patches when you carry enough planting supplies.");
+        preferNearby.setSelected(true); preferNearby.setOpaque(false); preferNearby.setForeground(Color.WHITE);
+        preferNearby.addActionListener(e -> preferenceHandler.accept(preferNearby.isSelected()));
+        settingsPage.add(back); settingsPage.add(preferNearby); settingsPage.add(openSetup); settingsPage.add(openTravelSuggestions); settingsPage.add(doneChoosing); settingsPage.add(wrapper);
         Consumer<JPanel> showPage = page -> {
             outer.removeAll(); outer.add(page, BorderLayout.NORTH);
             outer.revalidate(); outer.repaint();
@@ -703,6 +715,25 @@ final class FarmersAdvicePanel extends PluginPanel
             homeGrowing.revalidate();
         });
     }
+    void setNearbyPreference(boolean selected, Consumer<Boolean> handler)
+    {
+        preferNearby.setSelected(selected); preferenceHandler = handler;
+    }
+
+    void setHigherXpHandler(Runnable handler) { higherXpRoute = handler; }
+
+    void updateHigherXp(FarmCrop crop)
+    {
+        SwingUtilities.invokeLater(() -> {
+            higherXp.setVisible(crop != null); higherXpStatus.setVisible(crop != null);
+            if (crop != null) higherXp.setText(homeHtml("Higher XP: " + crop.name + " · "
+                + AdviceUi.xp(crop.xpScore) + "<br><b>Find closest patch</b>"));
+            else higherXpStatus.setText(homeHtml(" "));
+        });
+    }
+
+    void higherXpStatus(String text) { SwingUtilities.invokeLater(() -> higherXpStatus.setText(homeHtml(text))); }
+
     void setAlsoToggleHandler(Consumer<WorldPoint> handler) { toggleAlsoRoute = handler; }
 
     private void clickAlso(WorldPoint point)
