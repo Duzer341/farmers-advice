@@ -70,6 +70,17 @@ final class FarmersAdvicePanel extends PluginPanel
         boolean firstSetup, int initialNearbyTiles, IntConsumer changeNearby, int initialMaxWalk, IntConsumer changeMaxWalk, boolean locationsDone, boolean travelDone,
         Consumer<String> finishStep, Runnable finishSetup)
     {
+        this(enabled, route, onChange, otherPlants, showAdviceRoute, showAlsoRoute, firstSetup, initialNearbyTiles,
+            changeNearby, initialMaxWalk, changeMaxWalk, locationsDone, travelDone, finishStep, finishSetup,
+            false, false, false, (key, selected) -> { });
+    }
+
+    FarmersAdvicePanel(Set<TreePatch> enabled, Consumer<Set<TreePatch>> route,
+        BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants, Runnable showAdviceRoute, Consumer<WorldPoint> showAlsoRoute,
+        boolean firstSetup, int initialNearbyTiles, IntConsumer changeNearby, int initialMaxWalk, IntConsumer changeMaxWalk, boolean locationsDone, boolean travelDone,
+        Consumer<String> finishStep, Runnable finishSetup, boolean initialFairy, boolean initialExplorers, boolean initialCatherby,
+        BiConsumer<String, Boolean> saveTravelChoice)
+    {
         runRoute = showAlsoRoute;
         nearbyTiles = initialNearbyTiles;
         setLayout(new BorderLayout());
@@ -268,13 +279,31 @@ final class FarmersAdvicePanel extends PluginPanel
         JCheckBox fairyRings = new JCheckBox();
         fairyRings.setOpaque(false); fairyRings.setForeground(Color.WHITE);
         fairyRings.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        wrapCheckbox(locationsPage, fairyRings, "Add Canifis mushroom<br>(fairy ring CKS)");
+        wrapCheckbox(locationsPage, fairyRings, "Fairy rings: Canifis mushroom (CKS) and Port Phasmatys farm (ALQ)");
         fairyRings.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        fairyRings.setSelected(initialFairy);
+        fairyRings.addActionListener(e -> saveTravelChoice.accept("fairy", fairyRings.isSelected()));
         locationsPage.add(fairyRings);
+        JCheckBox explorersRing = new JCheckBox();
+        explorersRing.setOpaque(false); explorersRing.setForeground(Color.WHITE);
+        explorersRing.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        wrapCheckbox(locationsPage, explorersRing, "Explorer's ring 2 or higher: Falador farm");
+        explorersRing.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        explorersRing.setSelected(initialExplorers);
+        explorersRing.addActionListener(e -> saveTravelChoice.accept("explorers", explorersRing.isSelected()));
+        locationsPage.add(explorersRing);
+        JCheckBox catherbyTeleport = new JCheckBox();
+        catherbyTeleport.setOpaque(false); catherbyTeleport.setForeground(Color.WHITE);
+        catherbyTeleport.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        wrapCheckbox(locationsPage, catherbyTeleport, "Catherby teleport: Catherby farm");
+        catherbyTeleport.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        catherbyTeleport.setSelected(initialCatherby);
+        catherbyTeleport.addActionListener(e -> saveTravelChoice.accept("catherby", catherbyTeleport.isSelected()));
+        locationsPage.add(catherbyTeleport);
         AdviceUi.gap(locationsPage, 5);
-        locationsPage.add(responsiveText(locationsPage, "Requires access to the locations and teleports. Set up transports in Shortest Path."));
+        locationsPage.add(responsiveText(locationsPage, "Farm sites include herb, flower and both allotment patches. Select only travel you can use; configure it in Shortest Path."));
         AdviceUi.gap(locationsPage, 5);
-        locationsPage.add(responsiveText(locationsPage, "Applying recommended replaces your current patch choices."));
+        locationsPage.add(responsiveText(locationsPage, "Revisit when your travel unlocks change. Applying recommended replaces your current patch choices."));
         AdviceUi.gap(locationsPage, 8);
         JButton applyRecommended = AdviceUi.action("Apply recommended");
         JButton advanced = AdviceUi.action("Advanced: choose patches");
@@ -289,8 +318,7 @@ final class FarmersAdvicePanel extends PluginPanel
                 boolean value = defaults.contains(patch);
                 if (box.isSelected() != value) { box.setSelected(value); onChange.accept(patch, value); }
             });
-            Set<String> others = new HashSet<>();
-            if (fairyRings.isSelected()) others.add("CANIFIS_MUSHROOM");
+            Set<String> others = RecommendedPatches.others(fairyRings.isSelected(), explorersRing.isSelected(), catherbyTeleport.isSelected());
             otherPlants.applyPreset(others);
             setStepStatus(setupLocationsCheck, true);
             finishStep.accept("locations");
@@ -492,7 +520,7 @@ final class FarmersAdvicePanel extends PluginPanel
             runFirst = first; runPrimary = primary; runOptions = snapshot;
             runBank = bankCopy; runInventory = inventoryCopy; runBankSeen = bankSeen;
             Set<String> available = new HashSet<>();
-            for (RunOption option : options) available.add(option.id);
+            for (RunOption option : snapshot) available.add(option.id);
             runSelected.retainAll(available);
             rebuildRunRows();
         });

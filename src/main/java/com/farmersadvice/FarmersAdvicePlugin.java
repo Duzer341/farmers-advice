@@ -119,7 +119,11 @@ public class FarmersAdvicePlugin extends Plugin
             }, Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "setupLocationsDone")),
             Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "setupTravelDone")),
             step -> configManager.setConfiguration(CONFIG_GROUP, "setup" + ("locations".equals(step) ? "Locations" : "Travel") + "Done", true),
-            () -> configManager.setConfiguration(CONFIG_GROUP, "setupCompleted", true));
+            () -> configManager.setConfiguration(CONFIG_GROUP, "setupCompleted", true),
+            Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "preset_fairy")),
+            Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "preset_explorers")),
+            Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "preset_catherby")),
+            (key, selected) -> configManager.setConfiguration(CONFIG_GROUP, "preset_" + key, selected));
         navButton = NavigationButton.builder()
             .tooltip("Farmer's Advice")
             .icon(ImageUtil.loadImageResource(getClass(), "/skill_icons/farming.png"))
