@@ -76,6 +76,10 @@ public class FarmersAdvicePlugin extends Plugin
     private ScheduledFuture<?> adviceTimeout;
     private String pendingRoute;
     private WorldPoint pendingAlso;
+    private boolean pendingAlsoToggle;
+    private WorldPoint activeAlso, activeAlsoTarget;
+    private String clearTargetQuery;
+    private ScheduledFuture<?> clearTargetTimeout;
     private Set<WorldPoint> pendingTargets;
     private ScheduledFuture<?> routeTimeout;
     private final Map<Integer, Integer> bank = new HashMap<>();
@@ -141,6 +145,7 @@ public class FarmersAdvicePlugin extends Plugin
             Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "setupTravelDone")),
             step -> configManager.setConfiguration(CONFIG_GROUP, "setup" + ("locations".equals(step) ? "Locations" : "Travel") + "Done", true),
             () -> configManager.setConfiguration(CONFIG_GROUP, "setupCompleted", true));
+        panel.setAlsoToggleHandler(this::toggleAlsoRoute);
         panel.setHighlightHandler(supplyOverlay::setMissing);
         overlayManager.add(supplyOverlay);
         panel.setTravelHandler(this::addTravelOpportunity);
@@ -172,6 +177,8 @@ public class FarmersAdvicePlugin extends Plugin
     {
         running = false;
         cancelPendingRoute();
+        cancelAlsoClear();
+        activeAlso = null; activeAlsoTarget = null;
         cancelAdvice();
         cancelTravelRoutes();
         toolbar.removeNavigation(navButton);
@@ -211,6 +218,7 @@ public class FarmersAdvicePlugin extends Plugin
             bankSeen = false;
             inventorySeen = false;
             cancelPendingRoute();
+            cancelAlsoClear(); activeAlso = null; activeAlsoTarget = null;
             cancelAdvice();
             if (panel != null) { panel.routeStatus("Log in and request a route."); panel.clearTravelUpdate(); panel.updateTrackedPatches(java.util.Collections.emptyList()); panel.setStorageOpen(false); }
             storageOpen = null;
@@ -398,17 +406,52 @@ public class FarmersAdvicePlugin extends Plugin
         refreshAdvice();
     }
 
-    private void requestAlsoRoute(WorldPoint point)
+    private void toggleAlsoRoute(WorldPoint point)
     {
         clientThread.invokeLater(() -> {
             if (!running || panel == null) return;
+            cancelAlsoClear();
+            if (point.equals(pendingAlso) && pendingAlsoToggle)
+            {
+                cancelPendingRoute();
+                panel.resetAlsoRoute("Route request cancelled.");
+            }
+            else if (point.equals(activeAlso))
+            {
+                cancelPendingRoute();
+                String id = "farmers-advice-clear-" + UUID.randomUUID();
+                clearTargetQuery = id;
+                clearTargetTimeout = executor.schedule(() -> clientThread.invokeLater(() -> {
+                    if (running && id.equals(clearTargetQuery))
+                    {
+                        cancelAlsoClear(); activeAlso = null; activeAlsoTarget = null;
+                        if (panel != null) panel.resetAlsoRoute("Could not check the current route. Clear it in Shortest Path.");
+                    }
+                }), 5, TimeUnit.SECONDS);
+                eventBus.post(ShortestPathProtocol.getTarget(id));
+            }
+            else requestAlsoRouteOnClient(point, true);
+        });
+    }
+
+    private void requestAlsoRoute(WorldPoint point)
+    {
+        clientThread.invokeLater(() -> requestAlsoRouteOnClient(point, false));
+    }
+
+    private void requestAlsoRouteOnClient(WorldPoint point, boolean toggle)
+    {
+            if (!running || panel == null) return;
+            cancelAlsoClear();
             cancelPendingRoute();
             if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
             {
-                panel.alsoRouteStatus(point, "Log in before requesting a route.");
+                if (toggle) panel.resetAlsoRoute("Log in before requesting a route.");
+                else panel.alsoRouteStatus(point, "Log in before requesting a route.");
                 return;
             }
             pendingAlso = point;
+            pendingAlsoToggle = toggle;
             pendingTargets = java.util.Collections.singleton(point);
             String id = "farmers-advice-also-" + UUID.randomUUID();
             pendingRoute = id;
@@ -416,11 +459,13 @@ public class FarmersAdvicePlugin extends Plugin
                 if (running && id.equals(pendingRoute))
                 {
                     cancelPendingRoute();
-                    if (panel != null) panel.alsoRouteStatus(point, "No response. Enable Shortest Path and try again.");
+                    if (panel != null) {
+                        if (toggle) panel.resetAlsoRoute("No response. Enable Shortest Path and try again.");
+                        else panel.alsoRouteStatus(point, "No response. Enable Shortest Path and try again.");
+                    }
                 }
             }), 20, TimeUnit.SECONDS);
             eventBus.post(ShortestPathProtocol.query(id, pendingTargets));
-        });
     }
 
     private void requestFarmRoute(List<FarmPatch> selection)
@@ -428,6 +473,7 @@ public class FarmersAdvicePlugin extends Plugin
         List<FarmPatch> snapshot = new java.util.ArrayList<>(selection);
         clientThread.invokeLater(() -> {
             if (!running || otherPanel == null) return;
+            cancelAlsoClear();
             cancelPendingRoute();
             if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
             {
@@ -462,6 +508,7 @@ public class FarmersAdvicePlugin extends Plugin
         snapshot.addAll(selected);
         clientThread.invokeLater(() -> {
             if (!running || panel == null) return;
+            cancelAlsoClear();
             cancelPendingRoute();
             if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
             {
@@ -491,8 +538,19 @@ public class FarmersAdvicePlugin extends Plugin
 
     @Subscribe public void onPluginMessage(PluginMessage message)
     {
-        if (!"shortestpath".equals(message.getNamespace()) || !"result".equals(message.getName())
-            || message.getData() == null) return;
+        if (!"shortestpath".equals(message.getNamespace()) || message.getData() == null) return;
+        if ("currentTarget".equals(message.getName()))
+        {
+            clientThread.invokeLater(() -> {
+                if (!running || clearTargetQuery == null || !clearTargetQuery.equals(message.getData().get("id"))) return;
+                boolean matches = activeAlsoTarget != null && ShortestPathProtocol.isCurrentTarget(message, clearTargetQuery, activeAlsoTarget);
+                cancelAlsoClear(); activeAlso = null; activeAlsoTarget = null;
+                if (matches) eventBus.post(ShortestPathProtocol.clear());
+                if (panel != null) panel.resetAlsoRoute(matches ? "Route stopped." : "The displayed route has changed; it was left in place.");
+            });
+            return;
+        }
+        if (!"result".equals(message.getName())) return;
         Map<String, Object> result = message.getData();
         clientThread.invokeLater(() -> {
             if (!running) return;
@@ -513,8 +571,9 @@ public class FarmersAdvicePlugin extends Plugin
                 String failure = ShortestPathProtocol.failureDescription(message, pendingTargets);
                 boolean isFarmRoute = pendingFarmTargets != null;
                 WorldPoint also = pendingAlso;
+                boolean toggle = pendingAlsoToggle;
                 cancelPendingRoute();
-                if (also != null && panel != null) panel.alsoRouteStatus(also, failure);
+                if (also != null && panel != null) { if (toggle) panel.resetAlsoRoute(failure); else panel.alsoRouteStatus(also, failure); }
                 else if (isFarmRoute && otherPanel != null) otherPanel.routeStatus(failure);
                 else if (panel != null) panel.routeStatus(failure);
                 return;
@@ -523,7 +582,11 @@ public class FarmersAdvicePlugin extends Plugin
             FarmPatch farmPatch = pendingFarmTargets == null ? null : pendingFarmTargets.get(target);
             TreePatch patch = farmPatch == null ? TreePatch.at(target) : null;
             WorldPoint also = pendingAlso;
+            boolean toggle = pendingAlsoToggle;
             cancelPendingRoute();
+            cancelAlsoClear();
+            activeAlso = toggle ? also : null; activeAlsoTarget = toggle ? reachable : null;
+            if (!toggle && panel != null) panel.resetAlsoRoute(" ");
             eventBus.post(ShortestPathProtocol.path(reachable));
             if (also != null && panel != null) panel.alsoRouteStatus(also, "Route shown. Check the patch on arrival.");
             else if (farmPatch != null && otherPanel != null) otherPanel.routeStatus("Route requested: " + farmPatch.label + ". Check access and patch status.");
@@ -535,10 +598,18 @@ public class FarmersAdvicePlugin extends Plugin
     {
         pendingRoute = null;
         pendingAlso = null;
+        pendingAlsoToggle = false;
         pendingTargets = null;
         pendingFarmTargets = null;
         if (routeTimeout != null) routeTimeout.cancel(false);
         routeTimeout = null;
+    }
+
+    private void cancelAlsoClear()
+    {
+        clearTargetQuery = null;
+        if (clearTargetTimeout != null) clearTargetTimeout.cancel(false);
+        clearTargetTimeout = null;
     }
 
     private void setTreeChoice(TreePatch patch, Boolean selected)
@@ -998,6 +1069,8 @@ public class FarmersAdvicePlugin extends Plugin
             return;
         }
         cancelPendingRoute();
+        cancelAlsoClear(); activeAlso = null; activeAlsoTarget = null;
+        if (panel != null) panel.resetAlsoRoute(" ");
         eventBus.post(ShortestPathProtocol.path(adviceReachable));
         showAdvice(adviceLocation + " · " + advicePlan.crop.type + " patch", "Route requested. Check the patch on arrival.", true);
     }

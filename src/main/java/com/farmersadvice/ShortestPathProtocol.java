@@ -84,6 +84,28 @@ final class ShortestPathProtocol
         return false;
     }
 
+    static PluginMessage getTarget(String id)
+    {
+        Map<String, Object> data = new HashMap<>();
+        data.put("id", id);
+        return new PluginMessage("shortestpath", "getTarget", data);
+    }
+
+    static PluginMessage clear()
+    {
+        return new PluginMessage("shortestpath", "clear", new HashMap<>());
+    }
+
+    static boolean isCurrentTarget(PluginMessage message, String id, WorldPoint target)
+    {
+        if (!"shortestpath".equals(message.getNamespace()) || !"currentTarget".equals(message.getName())
+            || message.getData() == null || !id.equals(message.getData().get("id"))
+            || !Boolean.TRUE.equals(message.getData().get("set"))) return false;
+        Object targets = message.getData().get("target");
+        return targets instanceof java.util.List && ((java.util.List<?>) targets).size() == 1
+            && target.equals(((java.util.List<?>) targets).get(0));
+    }
+
     static PluginMessage path(WorldPoint target)
     {
         Map<String, Object> data = new HashMap<>();

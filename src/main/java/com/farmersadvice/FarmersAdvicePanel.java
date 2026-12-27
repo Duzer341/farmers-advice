@@ -79,7 +79,9 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JButton homeGrowing = AdviceUi.action("No growing or ready patches observed.");
     private final JLabel alsoStatus = AdviceUi.detail(" ");
     private WorldPoint alsoPoint;
-    private WorldPoint selectedAlso;
+    private WorldPoint selectedAlso, selectedCurrentRoute;
+    private Consumer<WorldPoint> toggleAlsoRoute;
+    private final Map<WorldPoint, JButton> alsoButtons = new HashMap<>();
     private final JButton homeRoute = AdviceUi.action("Show route");
     private final JLabel status = AdviceUi.detail("Open your bank to scan.");
     private final JLabel advice = AdviceUi.heading("No bank scan yet");
@@ -94,6 +96,7 @@ final class FarmersAdvicePanel extends PluginPanel
         Consumer<String> finishStep, Runnable finishSetup)
     {
         runRoute = showAlsoRoute;
+        toggleAlsoRoute = showAlsoRoute;
         nearbyTiles = initialNearbyTiles;
         setLayout(new BorderLayout());
         JPanel content = AdviceUi.column();
@@ -166,10 +169,7 @@ final class FarmersAdvicePanel extends PluginPanel
         homeGrowing.setEnabled(false);
         homeGrowing.addActionListener(e -> {
             if (alsoPoint == null) return;
-            selectedAlso = alsoPoint;
-            updateAlsoSelection();
-            alsoStatus.setText(homeHtml("Finding route…"));
-            showAlsoRoute.accept(alsoPoint);
+            clickAlso(alsoPoint);
         });
         JButton settings = new JButton("Settings");
         JButton back = AdviceUi.action("Back to advice");
@@ -594,7 +594,7 @@ final class FarmersAdvicePanel extends PluginPanel
             for (TrackedPatch item : snapshot) key.append(item.title).append('|').append(item.status).append('|').append(item.point).append('|').append(item.ready).append('|').append(item.clearNearby).append(';');
             if (key.toString().equals(trackedKey)) return;
             trackedKey = key.toString();
-            currentRows.removeAll(); moreReadyRows.removeAll();
+            currentRows.removeAll(); moreReadyRows.removeAll(); alsoButtons.clear();
             if (snapshot.isEmpty()) currentRows.add(AdviceUi.detail("No planted patches observed. Visit a patch with Time Tracking enabled."));
             int ready = 0;
             for (TrackedPatch item : snapshot) {
@@ -626,7 +626,11 @@ final class FarmersAdvicePanel extends PluginPanel
                     + (item.point == null ? "" : "<br><b>Click to show route</b>");
                 JButton also = AdviceUi.action(homeHtml(description));
                 also.setHorizontalAlignment(JButton.LEFT); also.setEnabled(item.point != null);
-                also.addActionListener(e -> { selectedAlso = item.point; readyRouteStatus.setText(homeHtml("Finding route…")); runRoute.accept(item.point); });
+                also.putClientProperty("alsoDescription", item.title + ": " + item.status
+                    + (item.clearNearby ? "<br><b>Check and clear if dead</b>" : ""));
+                alsoButtons.put(item.point, also);
+                updateAlsoButton(item.point, also);
+                also.addActionListener(e -> clickAlso(item.point));
                 moreReadyRows.add(also); AdviceUi.gap(moreReadyRows, 4); suggestions++;
             }
             alsoCard.setVisible(suggestions == 0);
@@ -670,7 +674,7 @@ final class FarmersAdvicePanel extends PluginPanel
                 @Override public void componentResized(java.awt.event.ComponentEvent event) { rewrap.run(); }
             });
             rewrap.run();
-            row.addActionListener(e -> { selectedAlso = item.point; currentRouteStatus.setText(homeHtml("Finding route…")); runRoute.accept(item.point); });
+            row.addActionListener(e -> { selectedCurrentRoute = item.point; selectedAlso = null; updateAlsoSelection(); currentRouteStatus.setText(homeHtml("Finding route…")); runRoute.accept(item.point); });
             currentRows.add(row);
         }
         AdviceUi.gap(currentRows, 5);
@@ -688,19 +692,51 @@ final class FarmersAdvicePanel extends PluginPanel
     {
         SwingUtilities.invokeLater(() -> {
             if (!java.util.Objects.equals(alsoPoint, point)) {
-                selectedAlso = null;
                 alsoStatus.setText(homeHtml(" "));
             }
             alsoPoint = point;
-            homeGrowing.setText(homeHtml(text + (point == null ? "" : "<br><b>Click to show route</b>")));
+            homeGrowing.putClientProperty("alsoDescription", text);
+            homeGrowing.setText(homeHtml(text + (point == null ? "" : point.equals(selectedAlso) ? "<br><b>Click to stop route</b>" : "<br><b>Click to show route</b>")));
             homeGrowing.setEnabled(point != null);
             updateAlsoSelection();
             homeGrowing.setMaximumSize(new Dimension(Integer.MAX_VALUE, homeGrowing.getPreferredSize().height));
             homeGrowing.revalidate();
         });
     }
+    void setAlsoToggleHandler(Consumer<WorldPoint> handler) { toggleAlsoRoute = handler; }
+
+    private void clickAlso(WorldPoint point)
+    {
+        boolean stopping = point.equals(selectedAlso);
+        selectedAlso = stopping ? null : point;
+        updateAlsoSelection();
+        String text = stopping ? "Stopping route…" : "Finding route…";
+        alsoStatus.setText(homeHtml(text)); readyRouteStatus.setText(homeHtml(text));
+        toggleAlsoRoute.accept(point);
+    }
+
+    void resetAlsoRoute(String text)
+    {
+        SwingUtilities.invokeLater(() -> {
+            selectedAlso = null; updateAlsoSelection();
+            alsoStatus.setText(homeHtml(text)); readyRouteStatus.setText(homeHtml(text));
+        });
+    }
+
+    private void updateAlsoButton(WorldPoint point, JButton button)
+    {
+        String description = (String) button.getClientProperty("alsoDescription");
+        button.setText(homeHtml(description + (point == null ? "" : point.equals(selectedAlso)
+            ? "<br><b>Click to stop route</b>" : "<br><b>Click to show route</b>")));
+        button.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(point != null && point.equals(selectedAlso) ? new Color(221, 171, 93) : new Color(65, 65, 65)),
+            BorderFactory.createEmptyBorder(6, 6, 6, 6)));
+    }
+
     private void updateAlsoSelection()
     {
+        alsoButtons.forEach(this::updateAlsoButton);
+        if (homeGrowing.getClientProperty("alsoDescription") != null) updateAlsoButton(alsoPoint, homeGrowing);
         boolean selected = alsoPoint != null && alsoPoint.equals(selectedAlso);
         homeGrowing.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(selected ? new Color(221, 171, 93) : new Color(65, 65, 65), selected ? 2 : 1),
@@ -710,6 +746,7 @@ final class FarmersAdvicePanel extends PluginPanel
     {
         SwingUtilities.invokeLater(() -> {
             if (point != null && point.equals(selectedAlso)) { alsoStatus.setText(homeHtml(text)); readyRouteStatus.setText(homeHtml(text)); currentRouteStatus.setText(homeHtml(text)); }
+            if (point != null && point.equals(selectedCurrentRoute)) currentRouteStatus.setText(homeHtml(text));
             if (point != null && point.equals(selectedRunRoute)) runRouteStatus.setText(homeHtml(text));
         });
     }

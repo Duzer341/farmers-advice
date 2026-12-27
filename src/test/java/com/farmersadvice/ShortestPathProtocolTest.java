@@ -32,6 +32,24 @@ public class ShortestPathProtocolTest
         assertNull(ShortestPathProtocol.selectedTarget(answer, "request-1", enabled));
     }
 
+    @Test public void clearRequiresMatchingCurrentSingleTarget()
+    {
+        WorldPoint target = TreePatch.VARROCK.point;
+        assertEquals("check", ShortestPathProtocol.getTarget("check").getData().get("id"));
+        assertEquals("clear", ShortestPathProtocol.clear().getName());
+        Map<String, Object> data = new HashMap<>();
+        data.put("id", "check"); data.put("set", true); data.put("target", java.util.List.of(target));
+        PluginMessage current = new PluginMessage("shortestpath", "currentTarget", data);
+        assertTrue(ShortestPathProtocol.isCurrentTarget(current, "check", target));
+        assertFalse(ShortestPathProtocol.isCurrentTarget(current, "old", target));
+        data.put("target", java.util.List.of(TreePatch.FALADOR.point));
+        assertFalse(ShortestPathProtocol.isCurrentTarget(current, "check", target));
+        data.put("target", java.util.List.of(target, TreePatch.FALADOR.point));
+        assertFalse(ShortestPathProtocol.isCurrentTarget(current, "check", target));
+        data.put("set", false);
+        assertFalse(ShortestPathProtocol.isCurrentTarget(current, "check", target));
+    }
+
     @Test public void selectedRouteUsesOneWorldPoint()
     {
         PluginMessage path = ShortestPathProtocol.path(TreePatch.LUMBRIDGE.point);

@@ -346,6 +346,25 @@ public class PanelNavigationTest
         });
     }
 
+    @Test public void alsoConsiderClickTogglesRouteAndLabel() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        java.util.List<net.runelite.api.coords.WorldPoint> clicks = new java.util.ArrayList<>();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, 150, ignored -> { }, false, false, ignored -> { }, () -> { }));
+            ref.get().setAlsoToggleHandler(clicks::add);
+            ref.get().updateTrackedPatches(Collections.singletonList(new TrackedPatch("Varrock · Tree", "Maple ready", TreePatch.VARROCK.point, true)));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            JButton item = find(ref.get(), JButton.class).stream().filter(b -> b.getText().contains("Maple ready") && b.getText().contains("Click to show route")).findFirst().get();
+            item.doClick(); assertTrue(item.getText().contains("Click to stop route"));
+            item.doClick(); assertTrue(item.getText().contains("Click to show route"));
+            assertEquals(java.util.Arrays.asList(TreePatch.VARROCK.point, TreePatch.VARROCK.point), clicks);
+        });
+    }
+
     @Test public void nearbyDeadPatchAppearsAlongsideReadyCropsAndDisappearsAfterClearing() throws Exception
     {
         AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
