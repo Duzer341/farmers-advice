@@ -54,4 +54,16 @@ public class AdvicePlanTest
         assertNull(AdvicePlan.choose(31, bank, EnumSet.noneOf(TreePatch.class), selected,
             Collections.emptyMap(), states, FarmPatch.all()));
     }
+    @Test public void doesNotRouteToGuildHerbPatchBeforeItsLevelGate()
+    {
+        Set<String> enabled = Collections.singleton("FARMING_GUILD_HERB");
+        Map<Integer, Integer> supplies = Collections.singletonMap(ItemID.GUAM_SEED, 1);
+        assertNull(AdvicePlan.choose(64, supplies, EnumSet.noneOf(TreePatch.class), enabled,
+            Collections.emptyMap(), Collections.emptyMap(), FarmPatch.all()));
+        AdvicePlan plan = AdvicePlan.choose(65, supplies, EnumSet.noneOf(TreePatch.class), enabled,
+            Collections.emptyMap(), Collections.emptyMap(), FarmPatch.all());
+        assertNotNull(plan);
+        assertTrue(plan.destinations.containsValue("Farming Guild"));
+    }
+
 }

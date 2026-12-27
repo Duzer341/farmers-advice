@@ -67,6 +67,11 @@ public class FarmersAdvicePlugin extends Plugin
     private final Map<Integer, Integer> inventory = new HashMap<>();
     private boolean bankSeen;
     private boolean inventorySeen;
+    private final TravelEvidence travelEvidence = new TravelEvidence();
+    private final Map<Integer, Integer> travelBank = travelEvidence.bank;
+    private final Map<Integer, Integer> travelInventory = travelEvidence.inventory;
+    private final Map<Integer, Integer> travelWorn = travelEvidence.worn;
+    private volatile String travelProfile;
     private FarmersAdvicePanel panel;
     private FarmPlannerPanel otherPanel;
     private Map<WorldPoint, FarmPatch> pendingFarmTargets;
@@ -101,14 +106,7 @@ public class FarmersAdvicePlugin extends Plugin
                 refreshAdvice();
             });
         });
-        panel = new FarmersAdvicePanel(enabled, this::requestRoute, (patch, selected) -> {
-            configManager.setConfiguration(CONFIG_GROUP, "patch_" + patch.name(), selected);
-            clientThread.invokeLater(() -> {
-                cancelPendingRoute();
-                if (running && panel != null) panel.routeStatus("Patch choices changed. Request a new route; the previous line remains.");
-                refreshAdvice();
-            });
-        }, otherPanel, () -> clientThread.invokeLater(this::showAdviceRoute), this::requestAlsoRoute,
+        panel = new FarmersAdvicePanel(enabled, this::requestRoute, this::setTreeChoice, otherPanel, () -> clientThread.invokeLater(this::showAdviceRoute), this::requestAlsoRoute,
             !Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "setupCompleted")), nearbyTiles(),
             value -> {
                 configManager.setConfiguration(CONFIG_GROUP, "nearbyTiles", value);
@@ -124,6 +122,8 @@ public class FarmersAdvicePlugin extends Plugin
             Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "preset_explorers")),
             Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "preset_catherby")),
             (key, selected) -> configManager.setConfiguration(CONFIG_GROUP, "preset_" + key, selected));
+        panel.setTravelHandler(this::addTravelOpportunity);
+        panel.updateTravel(java.util.Collections.emptyList());
         navButton = NavigationButton.builder()
             .tooltip("Farmer's Advice")
             .icon(ImageUtil.loadImageResource(getClass(), "/skill_icons/farming.png"))
@@ -154,6 +154,7 @@ public class FarmersAdvicePlugin extends Plugin
         toolbar.removeNavigation(navButton);
         bank.clear();
         inventory.clear();
+        clearTravelEvidence();
         bankSeen = false;
         inventorySeen = false;
         panel = null;
@@ -172,6 +173,7 @@ public class FarmersAdvicePlugin extends Plugin
         {
             bank.clear();
             inventory.clear();
+            clearTravelEvidence();
             bankSeen = false;
             inventorySeen = false;
             cancelPendingRoute();
@@ -198,6 +200,11 @@ public class FarmersAdvicePlugin extends Plugin
         if (event.getItemContainer() == null) return;
         if (event.getContainerId() == InventoryID.BANK) scanBank(event.getItemContainer());
         else if (event.getContainerId() == InventoryID.INV) scanInventory(event.getItemContainer());
+        else if (event.getContainerId() == InventoryID.WORN)
+        {
+            if (syncTravelProfile()) recordTravel(event.getItemContainer(), travelWorn, false);
+            refreshTravel();
+        }
     }
 
     @Subscribe public void onStatChanged(StatChanged event)
@@ -209,6 +216,14 @@ public class FarmersAdvicePlugin extends Plugin
     @Subscribe public void onGameTick(GameTick event)
     {
         if (client.getGameState() != GameState.LOGGED_IN) return;
+        String before = travelProfile;
+        boolean profileReady = syncTravelProfile();
+        if (!profileReady && before != null) refreshTravel();
+        if (profileReady && !java.util.Objects.equals(before, travelProfile))
+        {
+            if (before != null) refreshPanel();
+            else refreshTravel();
+        }
         if (!inventorySeen)
         {
             ItemContainer carried = client.getItemContainer(InventoryID.INV);
@@ -327,7 +342,7 @@ public class FarmersAdvicePlugin extends Plugin
                 otherPanel.routeStatus("Log in before requesting a route."); return;
             }
             Map<WorldPoint, FarmPatch> destinations = new LinkedHashMap<>();
-            for (FarmPatch patch : snapshot) if (patch.point != null) destinations.putIfAbsent(patch.point, patch);
+            for (FarmPatch patch : snapshot) if (patch.point != null && patch.allowedAtLevel(client.getRealSkillLevel(Skill.FARMING))) destinations.putIfAbsent(patch.point, patch);
             if (destinations.isEmpty())
             {
                 otherPanel.routeStatus("Enable at least one mapped location you can access."); return;
@@ -429,24 +444,109 @@ public class FarmersAdvicePlugin extends Plugin
         routeTimeout = null;
     }
 
+    private void setTreeChoice(TreePatch patch, Boolean selected)
+    {
+        configManager.setConfiguration(CONFIG_GROUP, "patch_" + patch.name(), selected);
+        clientThread.invokeLater(() -> {
+            cancelPendingRoute();
+            if (running && panel != null) panel.routeStatus("Patch choices changed. Request a new route; the previous line remains.");
+            refreshAdvice();
+        });
+    }
+
+    private void clearTravelEvidence()
+    {
+        travelProfile = null;
+        travelEvidence.clear();
+    }
+
+    private boolean syncTravelProfile()
+    {
+        if (client.getGameState() != GameState.LOGGED_IN) return false;
+        String profile = configManager.getRSProfileKey();
+        if (profile == null) { clearTravelEvidence(); return false; }
+        if (!profile.equals(travelProfile))
+        {
+            if (travelProfile != null)
+            {
+                bank.clear(); inventory.clear(); bankSeen = false; inventorySeen = false;
+            }
+            travelEvidence.selectProfile(profile);
+            travelProfile = profile;
+            ItemContainer inv = client.getItemContainer(InventoryID.INV);
+            ItemContainer worn = client.getItemContainer(InventoryID.WORN);
+            if (inv != null) recordTravel(inv, travelInventory, false);
+            if (worn != null) recordTravel(worn, travelWorn, false);
+            Widget widget = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
+            ItemContainer openBank = client.getItemContainer(InventoryID.BANK);
+            if (widget != null && !widget.isHidden() && openBank != null) recordTravel(openBank, travelBank, true);
+        }
+        return true;
+    }
+
+    private void recordTravel(ItemContainer container, Map<Integer, Integer> target, boolean fromBank)
+    {
+        target.clear();
+        target.putAll(BankScanner.scan(container.getItems(), id -> {
+            net.runelite.api.ItemComposition item = itemManager.getItemComposition(id);
+            return item.getPlaceholderTemplateId() != -1 || (!fromBank && item.getNote() != -1);
+        }, id -> {
+            net.runelite.api.ItemComposition item = itemManager.getItemComposition(id);
+            return fromBank && item.getNote() != -1 ? item.getLinkedNoteId() : id;
+        }));
+    }
+
+    private void refreshTravel()
+    {
+        if (panel == null) return;
+        if (client.getGameState() != GameState.LOGGED_IN)
+        {
+            panel.updateTravel(java.util.Collections.emptyList());
+            return;
+        }
+        int level = client.getRealSkillLevel(Skill.FARMING);
+        panel.updateTravel(TravelOpportunity.find(travelProfile, level, travelWorn, travelInventory, travelBank));
+    }
+
+    private void addTravelOpportunity(TravelOpportunity selected)
+    {
+        clientThread.invokeLater(() -> {
+            if (!running || client.getGameState() != GameState.LOGGED_IN || travelProfile == null || !travelProfile.equals(selected.profile)
+                || !travelProfile.equals(configManager.getRSProfileKey())) return;
+            TravelOpportunity current = TravelOpportunity.find(travelProfile, client.getRealSkillLevel(Skill.FARMING),
+                travelWorn, travelInventory, travelBank).stream().filter(o -> o.id.equals(selected.id)).findFirst().orElse(null);
+            if (current == null) return;
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                if (!running || panel == null || otherPanel == null || !current.profile.equals(travelProfile)) return;
+                int added = panel.addTravelPatches(current, id -> configManager.getConfiguration(CONFIG_GROUP, "other_" + id) == null,
+                    configManager.getConfiguration(CONFIG_GROUP, "patch_GUILD") == null, this::setTreeChoice, otherPanel);
+                panel.travelActionStatus(current.id, added);
+            });
+        });
+    }
+
     private void scanBank(ItemContainer container)
     {
+        boolean travelReady = syncTravelProfile();
         bank.clear();
         bank.putAll(BankScanner.scan(container.getItems(),
             id -> itemManager.getItemComposition(id).getPlaceholderTemplateId() != -1,
             itemManager::canonicalize));
         bankSeen = true;
+        if (travelReady) recordTravel(container, travelBank, true);
         refreshPanel();
     }
 
     private void scanInventory(ItemContainer container)
     {
+        boolean travelReady = syncTravelProfile();
         inventory.clear();
         inventory.putAll(Holdings.inventory(container.getItems(),
             id -> itemManager.getItemComposition(id).getNote() != -1
                 || itemManager.getItemComposition(id).getPlaceholderTemplateId() != -1,
             itemManager::canonicalize));
         inventorySeen = true;
+        if (travelReady) recordTravel(container, travelInventory, false);
         refreshPanel();
     }
 
@@ -460,6 +560,7 @@ public class FarmersAdvicePlugin extends Plugin
         int willow = available.getOrDefault(CropRecommendation.TREES.get(1).itemId, 0);
         CropRecommendation best = seen ? CropRecommendation.best(level, available) : null;
         panel.update(seen, inventorySeen, bankSeen, level, oak, willow, best);
+        refreshTravel();
         if (otherPanel != null) otherPanel.update(seen, level, available, farmStates);
         refreshAdvice();
     }

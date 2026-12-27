@@ -116,6 +116,32 @@ public class PanelNavigationTest
             assertTrue(packing.getText().contains("1 × Marigold seed"));
         });
     }
+    @Test public void travelSuggestionsRequireClickAndRespectDisabledChoices() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        java.util.Set<String> selected = new java.util.HashSet<>();
+        TravelOpportunity option = TravelOpportunity.find("profile", 50, Collections.emptyMap(),
+            Collections.singletonMap(net.runelite.api.gameval.ItemID.ARDY_CAPE_MEDIUM, 1), Collections.emptyMap()).get(0);
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { },
+                (patch, enabled) -> { if (enabled) selected.add(patch.id); });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, 150, ignored -> { },
+                false, false, ignored -> { }, () -> { }));
+            ref.get().setTravelHandler(o -> ref.get().addTravelPatches(o, id -> !id.equals("ARDOUGNE_HERB"),
+                false, (patch, enabled) -> { }, plants));
+            ref.get().updateTravel(Collections.singletonList(option));
+            assertTrue(selected.isEmpty());
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Ardougne farm")));
+            assertTrue(selected.isEmpty());
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Add suggested patches")).findFirst().get().doClick();
+            assertEquals(3, selected.size());
+            assertFalse(selected.contains("ARDOUGNE_HERB"));
+            assertTrue(selected.contains("ARDOUGNE_FLOWER"));
+        });
+    }
     @Test public void setupCanAdjustDistanceChoosePatchesAndFinish() throws Exception
     {
         java.util.concurrent.atomic.AtomicInteger distance = new java.util.concurrent.atomic.AtomicInteger();

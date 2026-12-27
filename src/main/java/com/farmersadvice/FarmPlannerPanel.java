@@ -57,7 +57,7 @@ final class FarmPlannerPanel extends JPanel
             List<FarmPatch> selected = new ArrayList<>();
             FarmType type = selectedType;
             for (FarmPatch patch : grouped.getOrDefault(type, Collections.emptyList()))
-                if (patch.point != null && enabled.getOrDefault(patch.id, false)) selected.add(patch);
+                if (patch.point != null && patch.allowedAtLevel(level) && enabled.getOrDefault(patch.id, false)) selected.add(patch);
             route.accept(selected);
         });
         content.add(find);
@@ -84,6 +84,22 @@ final class FarmPlannerPanel extends JPanel
             }
         }
         rebuild();
+    }
+
+    int addSuggested(java.util.Set<String> selected, java.util.function.Predicate<String> allowed)
+    {
+        int added = 0;
+        for (FarmPatch patch : patches)
+        {
+            if (selected.contains(patch.id) && !enabled.getOrDefault(patch.id, false) && allowed.test(patch.id))
+            {
+                enabled.put(patch.id, true);
+                onChange.accept(patch, true);
+                added++;
+            }
+        }
+        rebuild();
+        return added;
     }
 
     void selectType(FarmType type)

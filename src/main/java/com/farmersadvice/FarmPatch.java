@@ -16,6 +16,17 @@ final class FarmPatch
     private FarmPatch(String id, String label, FarmType type, int region, int varbit, WorldPoint point)
     { this.id = id; this.label = label; this.type = type; this.region = region; this.varbit = varbit; this.point = point; }
     String trackingKey() { return region + "." + varbit; }
+    boolean allowedAtLevel(int level)
+    {
+        if (!id.startsWith("FARMING_GUILD_")) return true;
+        switch (type)
+        {
+            case HERB: case HESPORI: case ANIMA: return level >= 65;
+            case FRUIT_TREE: case CELASTRUS: case REDWOOD: case SPIRIT_TREE: return level >= 85;
+            default: return level >= 45;
+        }
+    }
+
     private static void add(List<FarmPatch> list, String id, String label, FarmType type, int region, int varbit, WorldPoint point)
     { list.add(new FarmPatch(id, label, type, region, varbit, point)); }
     static List<FarmPatch> all()

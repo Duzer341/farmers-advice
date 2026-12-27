@@ -42,6 +42,11 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel homeDetails = AdviceUi.detail("Open your bank to get advice.");
     private final JLabel homeDestination = AdviceUi.detail(" ");
     private final JLabel homeMessage = AdviceUi.detail(" ");
+    private final JPanel travelRows = AdviceUi.column();
+    private final JLabel personalHeading = AdviceUi.heading("TRAVEL OPPORTUNITIES");
+    private Consumer<TravelOpportunity> addOpportunity = ignored -> { };
+    private final Map<String, JLabel> travelFeedback = new HashMap<>();
+    private String travelKey = null;
     private final JPanel runRows = AdviceUi.column();
     private final JLabel packing = AdviceUi.detail(" ");
     private final JLabel runRouteStatus = AdviceUi.detail(" ");
@@ -199,7 +204,14 @@ final class FarmersAdvicePanel extends PluginPanel
         homeRoute.addActionListener(e -> { selectedAlso = null; updateAlsoSelection(); showAdviceRoute.run(); });
         home.add(homeRoute);
         home.add(homeMessage);
-        AdviceUi.gap(home, 14);
+        AdviceUi.gap(home, 10);
+        personalHeading.setForeground(new Color(221, 171, 93));
+        personalHeading.setVisible(false);
+        travelRows.setVisible(false);
+        home.add(personalHeading);
+        AdviceUi.fullWidth(travelRows);
+        home.add(travelRows);
+        AdviceUi.gap(home, 4);
         JLabel runHeading = AdviceUi.heading("PLAN YOUR RUN");
         runHeading.setForeground(new Color(221, 171, 93));
         home.add(runHeading);
@@ -469,6 +481,58 @@ final class FarmersAdvicePanel extends PluginPanel
             homeMessage.setText(homeHtml(message));
             homeRoute.setEnabled(routeReady);
         });
+    }
+
+    void setTravelHandler(Consumer<TravelOpportunity> handler) { addOpportunity = handler; }
+
+    void updateTravel(List<TravelOpportunity> opportunities)
+    {
+        List<TravelOpportunity> snapshot = new java.util.ArrayList<>(opportunities);
+        SwingUtilities.invokeLater(() -> {
+            StringBuilder key = new StringBuilder();
+            for (TravelOpportunity option : snapshot) key.append(option.profile).append(option.id).append(option.details).append(option.patches).append(option.guildTree);
+            if (key.toString().equals(travelKey)) return;
+            travelKey = key.toString();
+            travelRows.removeAll();
+            travelFeedback.clear();
+            personalHeading.setVisible(!snapshot.isEmpty());
+            travelRows.setVisible(!snapshot.isEmpty());
+            for (TravelOpportunity option : snapshot)
+            {
+                JPanel row = AdviceUi.card();
+                row.add(AdviceUi.heading(option.title));
+                row.add(responsiveText(row, option.details));
+                JButton add = AdviceUi.action("Add suggested patches");
+                add.addActionListener(e -> addOpportunity.accept(option));
+                row.add(add);
+                JLabel feedback = responsiveText(row, "Previously disabled patches stay off; review them in Settings.");
+                travelFeedback.put(option.id, feedback);
+                row.add(feedback);
+                AdviceUi.fullWidth(row); travelRows.add(row); AdviceUi.gap(travelRows, 5);
+            }
+            travelRows.revalidate(); travelRows.repaint();
+        });
+    }
+
+    int addTravelPatches(TravelOpportunity option, java.util.function.Predicate<String> allowed,
+        boolean allowGuildTree, BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants)
+    {
+        int added = otherPlants.addSuggested(option.patches, allowed);
+        JCheckBox guild = boxes.get(TreePatch.GUILD);
+        if (option.guildTree && allowGuildTree && !guild.isSelected())
+        {
+            guild.setSelected(true);
+            onChange.accept(TreePatch.GUILD, true);
+            added++;
+        }
+        return added;
+    }
+
+    void travelActionStatus(String id, int added)
+    {
+        JLabel label = travelFeedback.get(id);
+        if (label != null) label.setText(homeHtml(added == 0 ? "No new patches added. Check Settings for disabled patches."
+            : "Added " + added + " patches. Previously disabled patches stay off."));
     }
 
     void updatePatchStates(Map<TreePatch, TreePatchStatus> states, long now)

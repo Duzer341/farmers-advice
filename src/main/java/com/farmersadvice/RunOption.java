@@ -33,7 +33,7 @@ final class RunOption
         }
         for (FarmPatch patch : patches)
         {
-            if (patch.point == null || !enabled.contains(patch.id)) continue;
+            if (patch.point == null || !enabled.contains(patch.id) || !patch.allowedAtLevel(level)) continue;
             FarmObservation state = states.get(patch.id);
             if (state != null && state.state != FarmObservation.State.UNKNOWN && state.state != FarmObservation.State.EMPTY
                 && state.state != FarmObservation.State.WEEDS) continue;

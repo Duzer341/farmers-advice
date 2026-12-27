@@ -1,12 +1,12 @@
 # Personalized farming travel research
 
-Research date: 2026-12-27. This is a design and validation document, not a claim that Farmer's Advice already detects all of these capabilities. Game rules, item IDs and third-party APIs can change.
+Research date: 2026-12-27. This is a research snapshot. A first implementation now detects Ardougne cloaks 2–4 and charged skills necklaces from inventory, equipment and the last bank scan; see the README for current behavior. The rest of this document describes research and proposed work, not a claim that the plugin already detects all listed capabilities. Game rules, item IDs and third-party APIs can change.
 
 ## Goal
 
 Recommend useful patches for this character, based on observed travel options, Farming level, unlocks, supplies and patch status. Explain *why* each patch is suggested and whether the relevant teleport is carried, equipped, banked or uncertain. Let the player exclude patches or transport methods and decide which stops to include. A banked teleport is not immediately usable; if the player wants it, the plan should include obtaining it before the patch. Never overwrite a player's explicit patch exclusions merely because a new teleport becomes available.
 
-The plugin currently scans the bank and inventory for plantable items, reads Farming level and Time Tracking, and has static, user-confirmed travel checkboxes. It does **not** yet scan worn equipment, detect travel items, detect transport unlocks, or calculate a complete best farming run. Bank data is session-only, may become stale and does not include the seed vault. The current farming-crop scores are approximations; they are not an XP-per-hour measure.
+At the time of this research, the plugin scanned the bank and inventory for plantable items, read Farming level and Time Tracking, and had static, user-confirmed travel checkboxes. The first implementation now scans worn equipment and detects the two item families described above, but does not yet detect all transport unlocks or calculate a complete best farming run. Bank data is session-only, may become stale and does not include the seed vault. The current farming-crop scores are approximations; they are not an XP-per-hour measure.
 
 ## High-value opportunities
 

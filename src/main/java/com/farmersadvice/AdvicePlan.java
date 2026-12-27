@@ -31,7 +31,7 @@ final class AdvicePlan
         byType.put(FarmType.TREE, trees);
         for (FarmPatch patch : patches)
         {
-            if (patch.point == null || !otherEnabled.contains(patch.id)) continue;
+            if (patch.point == null || !otherEnabled.contains(patch.id) || !patch.allowedAtLevel(level)) continue;
             FarmObservation state = otherStates.get(patch.id);
             if (state != null && state.state != FarmObservation.State.UNKNOWN
                 && state.state != FarmObservation.State.EMPTY && state.state != FarmObservation.State.WEEDS) continue;
