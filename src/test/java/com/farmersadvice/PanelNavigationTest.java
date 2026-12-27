@@ -334,8 +334,15 @@ public class PanelNavigationTest
             assertTrue(find(ref.get(), JButton.class).stream().anyMatch(b -> b.getText().contains("Guild S") && b.getText().contains("Potato")));
             north.doClick(); assertEquals(TreePatch.FALADOR.point, routed.get());
             find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Current patches")).findFirst().get().doClick();
-            assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Maple growing")));
-            assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Potato harvestable")));
+            assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().equals("READY TO CHECK")));
+            assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().equals("OTHER TRACKED CROPS")));
+            assertTrue(find(ref.get(), JButton.class).stream().anyMatch(b -> b.getText().contains("Maple growing")));
+            JButton current = find(ref.get(), JButton.class).stream().filter(b -> b.getText().contains("Potato harvestable") && b.getText().contains("Show route ›")).findFirst().get();
+            current.doClick(); assertEquals(TreePatch.FALADOR.point, routed.get());
+            assertTrue(current.getAccessibleContext().getAccessibleName().contains("Show route"));
+            current.getParent().setSize(160, 500);
+            current.dispatchEvent(new java.awt.event.ComponentEvent(current, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+            assertTrue(current.getText().contains("width='130'"));
         });
     }
 
@@ -355,8 +362,10 @@ public class PanelNavigationTest
             ref.get().setStorageOpen(true);
         });
         SwingUtilities.invokeAndWait(() -> {
-            JCheckBox highlight = find(ref.get(), JCheckBox.class).stream().filter(b -> b.getText().equals("Highlight missing supplies")).findFirst().get();
-            assertTrue(highlight.isVisible()); highlight.doClick();
+            JCheckBox highlight = find(ref.get(), JCheckBox.class).stream().filter(b -> b.getText().contains("Highlight missing<br>supplies")).findFirst().get();
+            assertTrue(highlight.isVisible());
+            assertEquals("Highlight missing supplies", highlight.getAccessibleContext().getAccessibleName());
+            highlight.doClick();
             assertEquals(Collections.singleton(crop.itemId), ids.get());
             find(ref.get(), JCheckBox.class).stream().filter(b -> b.getText().contains("Marigold seed")).findFirst().get().doClick();
             assertTrue(ids.get().contains(flower.itemId));

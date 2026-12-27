@@ -57,7 +57,7 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JPanel runRows = AdviceUi.column();
     private final JLabel packing = AdviceUi.detail(" ");
     private final JPanel currentRows = AdviceUi.column();
-    private final JCheckBox highlightSupplies = new JCheckBox("Highlight missing supplies");
+    private final JCheckBox highlightSupplies = new JCheckBox("<html>Highlight missing<br>supplies</html>");
     private boolean storageIsOpen;
     private String trackedKey;
     private Consumer<Set<Integer>> highlightHandler = ignored -> { };
@@ -202,7 +202,17 @@ final class FarmersAdvicePanel extends PluginPanel
         card.add(homeDetails);
         AdviceUi.gap(card, 7);
         card.add(packing);
-        highlightSupplies.setOpaque(false); highlightSupplies.setForeground(Color.WHITE);
+        highlightSupplies.setOpaque(true);
+        highlightSupplies.setBackground(new Color(76, 62, 42));
+        highlightSupplies.setForeground(Color.WHITE);
+        highlightSupplies.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+        highlightSupplies.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(177, 139, 72)),
+            BorderFactory.createEmptyBorder(7, 7, 7, 7)));
+        highlightSupplies.setBorderPainted(true);
+        AdviceUi.fullWidth(highlightSupplies);
+        highlightSupplies.getAccessibleContext().setAccessibleName("Highlight missing supplies");
+        highlightSupplies.setToolTipText("Highlight the missing items in the open bank or seed vault");
         highlightSupplies.setVisible(false);
         highlightSupplies.addActionListener(e -> updatePacking());
         card.add(highlightSupplies);
@@ -260,7 +270,7 @@ final class FarmersAdvicePanel extends PluginPanel
         JButton currentBack = AdviceUi.action("Back to advice");
         currentPage.add(currentBack);
         currentPage.add(AdviceUi.heading("CURRENT PATCHES"));
-        currentPage.add(responsiveText(currentPage, "Last observed crops. Times are estimates; check each patch."));
+        currentPage.add(responsiveText(currentPage, "Last observed crops. Select a patch to show its route. Times are estimates."));
         currentPage.add(currentRouteStatus);
         currentPage.add(currentRows);
         for (JPanel page : new JPanel[]{setupPage, storagePage, locationsPage, distancePage, travelPage})
@@ -588,27 +598,75 @@ final class FarmersAdvicePanel extends PluginPanel
             if (snapshot.isEmpty()) currentRows.add(AdviceUi.detail("No planted patches observed. Visit a patch with Time Tracking enabled."));
             int ready = 0;
             for (TrackedPatch item : snapshot) {
-                JPanel row = AdviceUi.card();
-                JLabel title = responsiveText(row, "<b>" + item.title + "</b>");
-                title.setForeground(Color.WHITE); row.add(title);
-                row.add(responsiveText(row, item.status));
-                if (item.point != null) {
-                    JButton route = AdviceUi.action("Show route");
-                    route.addActionListener(e -> { selectedAlso = item.point; currentRouteStatus.setText(homeHtml("Finding route…")); runRoute.accept(item.point); });
-                    row.add(route);
+                if (!item.ready) continue;
+                if (ready++ == 0) {
+                    JLabel heading = AdviceUi.heading("READY TO CHECK");
+                    heading.setForeground(new Color(221, 171, 93));
+                    currentRows.add(heading); AdviceUi.gap(currentRows, 4);
                 }
-                currentRows.add(row); AdviceUi.gap(currentRows, 4);
-                if (item.ready) {
-                    JButton also = AdviceUi.action(homeHtml(item.title + ": " + item.status + (item.point == null ? "" : "<br><b>Click to show route</b>")));
-                    also.setHorizontalAlignment(JButton.LEFT); also.setEnabled(item.point != null);
-                    also.addActionListener(e -> { selectedAlso = item.point; readyRouteStatus.setText(homeHtml("Finding route…")); runRoute.accept(item.point); });
-                    moreReadyRows.add(also); AdviceUi.gap(moreReadyRows, 4); ready++;
+                addCurrentPatch(item);
+                JButton also = AdviceUi.action(homeHtml(item.title + ": " + item.status + (item.point == null ? "" : "<br><b>Click to show route</b>")));
+                also.setHorizontalAlignment(JButton.LEFT); also.setEnabled(item.point != null);
+                also.addActionListener(e -> { selectedAlso = item.point; readyRouteStatus.setText(homeHtml("Finding route…")); runRoute.accept(item.point); });
+                moreReadyRows.add(also); AdviceUi.gap(moreReadyRows, 4);
+            }
+            boolean otherHeading = false;
+            for (TrackedPatch item : snapshot) {
+                if (item.ready) continue;
+                if (!otherHeading) {
+                    if (ready > 0) AdviceUi.gap(currentRows, 8);
+                    JLabel heading = AdviceUi.heading("OTHER TRACKED CROPS");
+                    heading.setForeground(new Color(221, 171, 93));
+                    currentRows.add(heading); AdviceUi.gap(currentRows, 4);
+                    otherHeading = true;
                 }
+                addCurrentPatch(item);
             }
             alsoCard.setVisible(ready == 0);
             homeGrowing.setVisible(ready == 0); alsoStatus.setVisible(ready == 0);
             currentRows.revalidate(); currentRows.repaint(); moreReadyRows.revalidate(); moreReadyRows.repaint();
         });
+    }
+
+    private void addCurrentPatch(TrackedPatch item)
+    {
+        if (item.point == null) {
+            JPanel row = AdviceUi.card();
+            JLabel title = responsiveText(row, "<b>" + item.title + "</b>");
+            title.setForeground(Color.WHITE);
+            row.add(title);
+            row.add(responsiveText(row, item.status + "<br>Route unavailable"));
+            AdviceUi.fullWidth(row);
+            currentRows.add(row);
+        } else {
+            JButton row = AdviceUi.action("");
+            row.setHorizontalAlignment(JButton.LEFT);
+            row.getAccessibleContext().setAccessibleName(item.title + ": " + item.status + ". Show route");
+            row.setBackground(new Color(45, 45, 45));
+            row.setForeground(Color.WHITE);
+            row.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+            row.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(70, 70, 70)),
+                BorderFactory.createEmptyBorder(8, 8, 8, 8)));
+            Runnable rewrap = () -> {
+                int width = Math.max(55, currentRows.getWidth() > 0 ? currentRows.getWidth() - 30 : homeTextWidth());
+                String stateColor = item.ready ? "#e2c17a" : "#c0c0c0";
+                String value = "<html><p width='" + width + "'><b>" + item.title + "</b><br><font color='" + stateColor + "'>"
+                    + item.status + "</font><br><font color='#b0b0b0'>Show route ›</font></p></html>";
+                if (!value.equals(row.getText())) {
+                    row.setText(value);
+                    row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
+                    row.revalidate();
+                }
+            };
+            row.addComponentListener(new java.awt.event.ComponentAdapter() {
+                @Override public void componentResized(java.awt.event.ComponentEvent event) { rewrap.run(); }
+            });
+            rewrap.run();
+            row.addActionListener(e -> { selectedAlso = item.point; currentRouteStatus.setText(homeHtml("Finding route…")); runRoute.accept(item.point); });
+            currentRows.add(row);
+        }
+        AdviceUi.gap(currentRows, 5);
     }
 
     void updatePatchStates(Map<TreePatch, TreePatchStatus> states, long now)
