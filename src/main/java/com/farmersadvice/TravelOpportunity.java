@@ -22,6 +22,14 @@ final class TravelOpportunity
         this.patches = Collections.unmodifiableSet(new HashSet<>(patches)); this.guildTree = guildTree;
     }
 
+    static TravelOpportunity route(String profile, String id, String title, Set<String> patches, int walked, String methods)
+    {
+        return new TravelOpportunity("route_" + id, profile, title,
+            "Shortest Path: " + (methods.isEmpty() ? "travel route" : methods) + ". " + walked
+                + " walking tiles. Based on its settings; check items and unlocks before going.",
+            patches, false);
+    }
+
     private static String findSource(Map<Integer, Integer> worn, Map<Integer, Integer> carried,
         Map<Integer, Integer> bank, int... ids)
     {

@@ -47,6 +47,8 @@ final class FarmersAdvicePanel extends PluginPanel
     private Consumer<TravelOpportunity> addOpportunity = ignored -> { };
     private final Map<String, JLabel> travelFeedback = new HashMap<>();
     private String travelKey = null;
+    private final JLabel travelScanStatus = AdviceUi.detail("Uses your Shortest Path settings. Scan again when travel changes.");
+    private Runnable travelScan = () -> { };
     private final JPanel runRows = AdviceUi.column();
     private final JLabel packing = AdviceUi.detail(" ");
     private final JLabel runRouteStatus = AdviceUi.detail(" ");
@@ -206,9 +208,13 @@ final class FarmersAdvicePanel extends PluginPanel
         home.add(homeMessage);
         AdviceUi.gap(home, 10);
         personalHeading.setForeground(new Color(221, 171, 93));
-        personalHeading.setVisible(false);
+        personalHeading.setVisible(true);
         travelRows.setVisible(false);
         home.add(personalHeading);
+        JButton scanTravel = AdviceUi.action("Find convenient farms");
+        scanTravel.addActionListener(e -> travelScan.run());
+        home.add(scanTravel);
+        home.add(travelScanStatus);
         AdviceUi.fullWidth(travelRows);
         home.add(travelRows);
         AdviceUi.gap(home, 4);
@@ -484,6 +490,8 @@ final class FarmersAdvicePanel extends PluginPanel
     }
 
     void setTravelHandler(Consumer<TravelOpportunity> handler) { addOpportunity = handler; }
+    void setTravelScanHandler(Runnable handler) { travelScan = handler; }
+    void travelScanStatus(String status) { SwingUtilities.invokeLater(() -> travelScanStatus.setText(homeHtml(status))); }
 
     void updateTravel(List<TravelOpportunity> opportunities)
     {
@@ -495,7 +503,7 @@ final class FarmersAdvicePanel extends PluginPanel
             travelKey = key.toString();
             travelRows.removeAll();
             travelFeedback.clear();
-            personalHeading.setVisible(!snapshot.isEmpty());
+            personalHeading.setVisible(true);
             travelRows.setVisible(!snapshot.isEmpty());
             for (TravelOpportunity option : snapshot)
             {

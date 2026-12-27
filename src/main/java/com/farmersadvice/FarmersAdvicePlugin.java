@@ -52,6 +52,12 @@ public class FarmersAdvicePlugin extends Plugin
     @Inject private ScheduledExecutorService executor;
     @Inject private Notifier notifier;
     private static final String CONFIG_GROUP = "farmersadvice";
+    private String travelRouteQuery;
+    private String travelRouteProfile;
+    private int travelRouteIndex;
+    private long travelRouteStarted;
+    private ScheduledFuture<?> travelRouteTimeout;
+    private final List<TravelOpportunity> routeOpportunities = new java.util.ArrayList<>();
     private String adviceQuery;
     private String adviceKey;
     private AdvicePlan advicePlan;
@@ -123,6 +129,7 @@ public class FarmersAdvicePlugin extends Plugin
             Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "preset_catherby")),
             (key, selected) -> configManager.setConfiguration(CONFIG_GROUP, "preset_" + key, selected));
         panel.setTravelHandler(this::addTravelOpportunity);
+        panel.setTravelScanHandler(() -> clientThread.invokeLater(this::scanTravelRoutes));
         panel.updateTravel(java.util.Collections.emptyList());
         navButton = NavigationButton.builder()
             .tooltip("Farmer's Advice")
@@ -151,6 +158,7 @@ public class FarmersAdvicePlugin extends Plugin
         running = false;
         cancelPendingRoute();
         cancelAdvice();
+        cancelTravelRoutes();
         toolbar.removeNavigation(navButton);
         bank.clear();
         inventory.clear();
@@ -174,6 +182,7 @@ public class FarmersAdvicePlugin extends Plugin
             bank.clear();
             inventory.clear();
             clearTravelEvidence();
+            cancelTravelRoutes();
             bankSeen = false;
             inventorySeen = false;
             cancelPendingRoute();
@@ -198,6 +207,12 @@ public class FarmersAdvicePlugin extends Plugin
     @Subscribe public void onItemContainerChanged(ItemContainerChanged event)
     {
         if (event.getItemContainer() == null) return;
+        if ((event.getContainerId() == InventoryID.INV || event.getContainerId() == InventoryID.WORN || event.getContainerId() == InventoryID.BANK)
+            && (travelRouteQuery != null || !routeOpportunities.isEmpty()))
+        {
+            cancelTravelRoutes();
+            if (panel != null) panel.travelScanStatus("Items changed. Find convenient farms again.");
+        }
         if (event.getContainerId() == InventoryID.BANK) scanBank(event.getItemContainer());
         else if (event.getContainerId() == InventoryID.INV) scanInventory(event.getItemContainer());
         else if (event.getContainerId() == InventoryID.WORN)
@@ -209,6 +224,13 @@ public class FarmersAdvicePlugin extends Plugin
 
     @Subscribe public void onStatChanged(StatChanged event)
     {
+        if ((event.getSkill() == Skill.FARMING || event.getSkill() == Skill.MAGIC)
+            && (travelRouteQuery != null || !routeOpportunities.isEmpty()))
+        {
+            cancelTravelRoutes();
+            if (panel != null) panel.travelScanStatus("Skills changed. Find convenient farms again.");
+            refreshTravel();
+        }
         if (event.getSkill() == Skill.FARMING) refreshPanel();
         else if (event.getSkill() == Skill.MAGIC && running) { adviceKey = null; refreshAdvice(); }
     }
@@ -404,6 +426,11 @@ public class FarmersAdvicePlugin extends Plugin
         Map<String, Object> result = message.getData();
         clientThread.invokeLater(() -> {
             if (!running) return;
+            if (travelRouteQuery != null && travelRouteQuery.equals(result.get("id")))
+            {
+                handleTravelRouteResult(message);
+                return;
+            }
             if (adviceQuery != null && adviceQuery.equals(result.get("id")))
             {
                 handleAdviceResult(message);
@@ -505,7 +532,9 @@ public class FarmersAdvicePlugin extends Plugin
             return;
         }
         int level = client.getRealSkillLevel(Skill.FARMING);
-        panel.updateTravel(TravelOpportunity.find(travelProfile, level, travelWorn, travelInventory, travelBank));
+        List<TravelOpportunity> options = new java.util.ArrayList<>(TravelOpportunity.find(travelProfile, level, travelWorn, travelInventory, travelBank));
+        if (travelProfile != null && travelProfile.equals(travelRouteProfile)) options.addAll(routeOpportunities);
+        panel.updateTravel(options);
     }
 
     private void addTravelOpportunity(TravelOpportunity selected)
@@ -515,14 +544,104 @@ public class FarmersAdvicePlugin extends Plugin
                 || !travelProfile.equals(configManager.getRSProfileKey())) return;
             TravelOpportunity current = TravelOpportunity.find(travelProfile, client.getRealSkillLevel(Skill.FARMING),
                 travelWorn, travelInventory, travelBank).stream().filter(o -> o.id.equals(selected.id)).findFirst().orElse(null);
-            if (current == null) return;
+            if (current == null && travelProfile.equals(travelRouteProfile)
+                && System.nanoTime() - travelRouteStarted < TimeUnit.MINUTES.toNanos(2))
+                current = routeOpportunities.stream().filter(o -> o.id.equals(selected.id)).findFirst().orElse(null);
+            if (current == null)
+            {
+                if (panel != null) panel.travelScanStatus("Suggestion expired. Find convenient farms again.");
+                return;
+            }
+            final TravelOpportunity accepted = current;
             javax.swing.SwingUtilities.invokeLater(() -> {
-                if (!running || panel == null || otherPanel == null || !current.profile.equals(travelProfile)) return;
-                int added = panel.addTravelPatches(current, id -> configManager.getConfiguration(CONFIG_GROUP, "other_" + id) == null,
+                if (!running || panel == null || otherPanel == null || !accepted.profile.equals(travelProfile)) return;
+                int added = panel.addTravelPatches(accepted, id -> configManager.getConfiguration(CONFIG_GROUP, "other_" + id) == null,
                     configManager.getConfiguration(CONFIG_GROUP, "patch_GUILD") == null, this::setTreeChoice, otherPanel);
-                panel.travelActionStatus(current.id, added);
+                panel.travelActionStatus(accepted.id, added);
             });
         });
+    }
+
+    private void cancelTravelRoutes()
+    {
+        travelRouteQuery = null;
+        travelRouteProfile = null;
+        routeOpportunities.clear();
+        if (travelRouteTimeout != null) travelRouteTimeout.cancel(false);
+        travelRouteTimeout = null;
+    }
+
+    private void scanTravelRoutes()
+    {
+        cancelTravelRoutes();
+        if (!running || panel == null || client.getGameState() != GameState.LOGGED_IN || !syncTravelProfile())
+        {
+            if (panel != null) panel.travelScanStatus("Log in before checking travel.");
+            return;
+        }
+        travelRouteProfile = travelProfile;
+        travelRouteStarted = System.nanoTime();
+        travelRouteIndex = 0;
+        refreshTravel();
+        nextTravelRoute();
+    }
+
+    private void nextTravelRoute()
+    {
+        if (!running || panel == null || client.getGameState() != GameState.LOGGED_IN
+            || travelRouteProfile == null || !travelRouteProfile.equals(configManager.getRSProfileKey()))
+        {
+            cancelTravelRoutes();
+            refreshTravel();
+            return;
+        }
+        if (travelRouteIndex >= TravelRouteAdvisor.SITES.size())
+        {
+            travelRouteQuery = null;
+            panel.travelScanStatus(routeOpportunities.isEmpty()
+                ? "No short travel routes found. Check Shortest Path settings and try again."
+                : "Routes checked from your current position. Check Shortest Path settings and supplies.");
+            refreshTravel();
+            return;
+        }
+        TravelRouteAdvisor.Site site = TravelRouteAdvisor.SITES.get(travelRouteIndex);
+        String id = "farmers-advice-travel-" + UUID.randomUUID();
+        travelRouteQuery = id;
+        panel.travelScanStatus("Checking " + site.name + " (" + (travelRouteIndex + 1) + "/" + TravelRouteAdvisor.SITES.size() + ")…");
+        travelRouteTimeout = executor.schedule(() -> clientThread.invokeLater(() -> {
+            if (running && id.equals(travelRouteQuery))
+            {
+                cancelTravelRoutes();
+                refreshTravel();
+                if (panel != null) panel.travelScanStatus("No response. Enable Shortest Path and try again.");
+            }
+        }), 20, TimeUnit.SECONDS);
+        eventBus.post(ShortestPathProtocol.query(id, java.util.Collections.singleton(site.target)));
+    }
+
+    private void handleTravelRouteResult(PluginMessage message)
+    {
+        if (client.getGameState() != GameState.LOGGED_IN || travelRouteProfile == null
+            || !travelRouteProfile.equals(configManager.getRSProfileKey()))
+        {
+            cancelTravelRoutes();
+            refreshTravel();
+            return;
+        }
+        if (travelRouteTimeout != null) travelRouteTimeout.cancel(false);
+        travelRouteTimeout = null;
+        Object reason = message.getData().get("reason");
+        if ("CANCELLED".equals(reason) || "BACKEND_FAILURE".equals(reason) || "ERROR".equals(reason) || "SHUTDOWN".equals(reason))
+        {
+            cancelTravelRoutes();
+            refreshTravel();
+            panel.travelScanStatus("Route check interrupted. Try again when Shortest Path is ready.");
+            return;
+        }
+        TravelRouteAdvisor.Site site = TravelRouteAdvisor.SITES.get(travelRouteIndex++);
+        TravelOpportunity found = TravelRouteAdvisor.fromResult(travelRouteProfile, site, travelRouteQuery, message, maxWalkTiles());
+        if (found != null) routeOpportunities.add(found);
+        nextTravelRoute();
     }
 
     private void scanBank(ItemContainer container)
