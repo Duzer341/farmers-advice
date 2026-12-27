@@ -54,6 +54,8 @@ public class FarmersAdvicePlugin extends Plugin
     @Inject private Notifier notifier;
     @Inject private OverlayManager overlayManager;
     @Inject private SupplyHighlightOverlay supplyOverlay;
+    // Wall clock is replaceable by the offline scenario tests.
+    private java.time.Clock clock = java.time.Clock.systemUTC();
     private Boolean storageOpen;
     private static final String CONFIG_GROUP = "farmersadvice";
     private String travelRouteQuery;
@@ -241,7 +243,7 @@ public class FarmersAdvicePlugin extends Plugin
             {
                 Map<TreePatch, TreePatchStatus> unknown = new EnumMap<>(TreePatch.class);
                 for (TreePatch patch : TreePatch.values()) unknown.put(patch, TreePatchStatus.unknown());
-                panel.updatePatchStates(unknown, java.time.Instant.now().getEpochSecond());
+                panel.updatePatchStates(unknown, clock.instant().getEpochSecond());
             }
         }
     }
@@ -361,7 +363,7 @@ public class FarmersAdvicePlugin extends Plugin
             alertedFarmPatches.clear();
             patchProfile = profile;
         }
-        long now = java.time.Instant.now().getEpochSecond();
+        long now = clock.instant().getEpochSecond();
         Set<WorldType> worldTypes = client.getWorldType();
         boolean estimateAllowed = worldTypes != null
             && !(worldTypes.contains(WorldType.SEASONAL) && !worldTypes.contains(WorldType.DEADMAN));
@@ -994,7 +996,7 @@ public class FarmersAdvicePlugin extends Plugin
 
     private void updateAlsoAdvice(Set<TreePatch> trees, Set<String> other)
     {
-        long now = java.time.Instant.now().getEpochSecond();
+        long now = clock.instant().getEpochSecond();
         String growing = null;
         WorldPoint growingPoint = null;
         for (TreePatch patch : TreePatch.values())
@@ -1023,7 +1025,7 @@ public class FarmersAdvicePlugin extends Plugin
 
     private void updateTrackedPatches(Set<TreePatch> trees, Set<String> other)
     {
-        long now = java.time.Instant.now().getEpochSecond();
+        long now = clock.instant().getEpochSecond();
         List<TrackedPatch> items = new java.util.ArrayList<>();
         WorldPoint player = client.getLocalPlayer() == null ? null : client.getLocalPlayer().getWorldLocation();
         int nearbyDistance = nearbyTiles();
