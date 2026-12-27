@@ -39,4 +39,19 @@ public class PlantingSuppliesTest
         assertEquals("Get 2 more before heading to the patch.", result.instruction);
         assertTrue(result.quantities.contains("bank not scanned"));
     }
+    @Test public void identifiesSeedVaultAsSource()
+    {
+        PlantingSupplies result = PlantingSupplies.forCrop(crop, 1, true, 0, true, 8, true, true);
+        assertEquals("Get Potato seed from seed vault", result.action);
+        assertTrue(result.quantities.contains("8 in seed vault"));
+    }
+
+    @Test public void identifiesBothSourcesWhenNeededAndDoesNotClaimAnUnscannedVaultIsEmpty()
+    {
+        PlantingSupplies result = PlantingSupplies.forCrop(crop, 0, true, 1, true, 2, true, true);
+        assertEquals("Get Potato seed from bank and seed vault", result.action);
+        PlantingSupplies unknown = PlantingSupplies.forCrop(crop, 0, true, 1, true, 0, false, true);
+        assertEquals("Get Potato seed", unknown.action);
+        assertTrue(unknown.quantities.contains("seed vault not scanned"));
+    }
 }

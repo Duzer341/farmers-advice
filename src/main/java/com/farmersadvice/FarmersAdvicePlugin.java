@@ -79,6 +79,9 @@ public class FarmersAdvicePlugin extends Plugin
     private Set<WorldPoint> pendingTargets;
     private ScheduledFuture<?> routeTimeout;
     private final Map<Integer, Integer> bank = new HashMap<>();
+    private final Map<Integer, Integer> vault = new HashMap<>();
+    private boolean vaultSeen;
+    private boolean vaultWasOpen;
     private final Map<Integer, Integer> inventory = new HashMap<>();
     private boolean bankSeen;
     private boolean inventorySeen;
@@ -175,6 +178,7 @@ public class FarmersAdvicePlugin extends Plugin
         storageOpen = null;
         bank.clear();
         inventory.clear();
+        vault.clear(); vaultSeen = false; vaultWasOpen = false;
         clearTravelEvidence();
         bankSeen = false;
         inventorySeen = false;
@@ -196,6 +200,7 @@ public class FarmersAdvicePlugin extends Plugin
         {
             bank.clear();
             inventory.clear();
+            vault.clear(); vaultSeen = false; vaultWasOpen = false;
             clearTravelEvidence();
             cancelTravelRoutes();
             travelUnlockSnapshot = null;
@@ -226,6 +231,7 @@ public class FarmersAdvicePlugin extends Plugin
     {
         if (event.getItemContainer() == null) return;
         if (event.getContainerId() == InventoryID.BANK) scanBank(event.getItemContainer());
+        else if (event.getContainerId() == InventoryID.SEED_VAULT && isVaultOpen()) scanVault(event.getItemContainer());
         else if (event.getContainerId() == InventoryID.INV) scanInventory(event.getItemContainer());
         else if (event.getContainerId() == InventoryID.WORN)
         {
@@ -247,6 +253,12 @@ public class FarmersAdvicePlugin extends Plugin
         Widget vaultUi = client.getWidget(InterfaceID.SeedVault.UNIVERSE);
         boolean open = (bankUi != null && !bankUi.isHidden()) || (vaultUi != null && !vaultUi.isHidden());
         if (!java.util.Objects.equals(storageOpen, open)) { storageOpen = open; if (panel != null) panel.setStorageOpen(open); }
+        boolean vaultOpen = isVaultOpen();
+        if (vaultOpen && (!vaultWasOpen || !vaultSeen)) {
+            ItemContainer contents = client.getItemContainer(InventoryID.SEED_VAULT);
+            if (contents != null) scanVault(contents);
+        }
+        vaultWasOpen = vaultOpen;
         String before = travelProfile;
         boolean profileReady = syncTravelProfile();
         if (profileReady && !java.util.Objects.equals(before, travelProfile))
@@ -369,8 +381,8 @@ public class FarmersAdvicePlugin extends Plugin
             nextFarmStates.put(patch.id, current);
         }
         farmStates.clear(); farmStates.putAll(nextFarmStates);
-        if (otherPanel != null) otherPanel.update(bankSeen || inventorySeen, client.getRealSkillLevel(Skill.FARMING),
-            Holdings.combined(bank, inventory), farmStates);
+        if (otherPanel != null) otherPanel.update(bankSeen || inventorySeen || vaultSeen, client.getRealSkillLevel(Skill.FARMING),
+            Holdings.combined(bank, inventory, vault), farmStates);
         refreshAdvice();
     }
 
@@ -542,7 +554,7 @@ public class FarmersAdvicePlugin extends Plugin
         {
             if (travelProfile != null)
             {
-                bank.clear(); inventory.clear(); bankSeen = false; inventorySeen = false;
+                bank.clear(); inventory.clear(); vault.clear(); bankSeen = false; inventorySeen = false; vaultSeen = false;
             }
             travelEvidence.selectProfile(profile);
             travelProfile = profile;
@@ -718,6 +730,23 @@ public class FarmersAdvicePlugin extends Plugin
         nextTravelRoute();
     }
 
+    private boolean isVaultOpen()
+    {
+        Widget ui = client.getWidget(InterfaceID.SeedVault.UNIVERSE);
+        return ui != null && !ui.isHidden();
+    }
+
+    private void scanVault(ItemContainer container)
+    {
+        if (!syncTravelProfile()) return;
+        Map<Integer, Integer> snapshot = BankScanner.scan(container.getItems(),
+            id -> itemManager.getItemComposition(id).getPlaceholderTemplateId() != -1,
+            itemManager::canonicalize);
+        if (vaultSeen && vault.equals(snapshot)) return;
+        vault.clear(); vault.putAll(snapshot); vaultSeen = true;
+        refreshPanel();
+    }
+
     private void scanBank(ItemContainer container)
     {
         boolean travelReady = syncTravelProfile();
@@ -733,11 +762,17 @@ public class FarmersAdvicePlugin extends Plugin
     private void scanInventory(ItemContainer container)
     {
         boolean travelReady = syncTravelProfile();
-        inventory.clear();
-        inventory.putAll(Holdings.inventory(container.getItems(),
+        Map<Integer, Integer> nextInventory = Holdings.inventory(container.getItems(),
             id -> itemManager.getItemComposition(id).getNote() != -1
                 || itemManager.getItemComposition(id).getPlaceholderTemplateId() != -1,
-            itemManager::canonicalize));
+            itemManager::canonicalize);
+        // A transfer through inventory can make the other storage snapshot stale.
+        Widget bankUi = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
+        Holdings.Invalidate stale = Holdings.staleStorage(inventorySeen, inventory, nextInventory,
+            isVaultOpen(), bankUi != null && !bankUi.isHidden());
+        if (stale == Holdings.Invalidate.BANK) { bank.clear(); bankSeen = false; }
+        else if (stale == Holdings.Invalidate.VAULT) { vault.clear(); vaultSeen = false; }
+        inventory.clear(); inventory.putAll(nextInventory);
         inventorySeen = true;
         if (travelReady) recordTravel(container, travelInventory, false);
         refreshPanel();
@@ -747,12 +782,13 @@ public class FarmersAdvicePlugin extends Plugin
     {
         if (panel == null) return;
         int level = client.getGameState() == GameState.LOGGED_IN ? client.getRealSkillLevel(Skill.FARMING) : 0;
-        Map<Integer, Integer> available = Holdings.combined(bank, inventory);
-        boolean seen = bankSeen || inventorySeen;
+        Map<Integer, Integer> available = Holdings.combined(bank, inventory, vault);
+        boolean seen = bankSeen || inventorySeen || vaultSeen;
         int oak = available.getOrDefault(CropRecommendation.TREES.get(0).itemId, 0);
         int willow = available.getOrDefault(CropRecommendation.TREES.get(1).itemId, 0);
         CropRecommendation best = seen ? CropRecommendation.best(level, available) : null;
-        panel.update(seen, inventorySeen, bankSeen, level, oak, willow, best);
+        panel.update(seen, inventorySeen, bankSeen, vaultSeen, level, oak, willow, best);
+        panel.updateVaultStatus(vaultSeen);
         refreshTravel();
         if (otherPanel != null) otherPanel.update(seen, level, available, farmStates);
         refreshAdvice();
@@ -761,7 +797,7 @@ public class FarmersAdvicePlugin extends Plugin
     private void refreshAdvice()
     {
         if (!running || panel == null) return;
-        if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null || (!bankSeen && !inventorySeen))
+        if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null || (!bankSeen && !inventorySeen && !vaultSeen))
         {
             cancelAdvice();
             panel.updateHome("Open your bank", "Open your bank or check your inventory for planting advice.", "", "", false);
@@ -781,21 +817,21 @@ public class FarmersAdvicePlugin extends Plugin
             if (Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "other_" + patch.id))) other.add(patch.id);
         updateAlsoAdvice(trees, other);
         updateTrackedPatches(trees, other);
-        Map<Integer, Integer> available = Holdings.combined(bank, inventory);
+        Map<Integer, Integer> available = Holdings.combined(bank, inventory, vault);
         AdvicePlan next = AdvicePlan.choose(level, available, trees, other, patchStates, farmStates, allFarmPatches);
         if (next == null)
         {
             cancelAdvice();
             panel.clearRun();
-            panel.updateHome(bankSeen ? "No planting suggestion" : "Open your bank",
-                bankSeen ? "No eligible items and enabled patches found." : "Scan your bank to see planting advice.",
+            panel.updateHome((bankSeen || vaultSeen) ? "No planting suggestion" : "Open your bank or seed vault",
+                (bankSeen || vaultSeen) ? "No eligible items and enabled patches found." : "Scan storage to see planting advice.",
                 "", "", false);
             return;
         }
         WorldPoint player = client.getLocalPlayer().getWorldLocation();
         if (player == null) return;
         String key = next.crop.itemId + ":" + bank.getOrDefault(next.crop.itemId, 0) + ":"
-            + inventory.getOrDefault(next.crop.itemId, 0) + ":" + inventorySeen + ":" + bankSeen + ":" + next.destinations.keySet() + ":" + player.getPlane()
+            + inventory.getOrDefault(next.crop.itemId, 0) + ":" + vault.getOrDefault(next.crop.itemId, 0) + ":" + vaultSeen + ":" + inventorySeen + ":" + bankSeen + ":" + next.destinations.keySet() + ":" + player.getPlane()
             + ":" + (player.getX() / 16) + ":" + (player.getY() / 16);
         advicePlan = next;
         if (key.equals(adviceKey)) { updateRunOptions(trees, other); return; }
@@ -888,9 +924,9 @@ public class FarmersAdvicePlugin extends Plugin
     {
         if (adviceTarget == null || advicePlan == null) { panel.clearRun(); return; }
         List<RunOption> options = RunOption.find(adviceTarget, advicePlan.crop,
-            client.getRealSkillLevel(Skill.FARMING), Holdings.combined(bank, inventory), trees, other,
+            client.getRealSkillLevel(Skill.FARMING), Holdings.combined(bank, inventory, vault), trees, other,
             patchStates, farmStates, allFarmPatches, nearbyTiles());
-        panel.updateRun(adviceTarget, advicePlan.crop, options, bank, inventory, bankSeen);
+        panel.updateRun(adviceTarget, advicePlan.crop, options, bank, inventory, bankSeen, vault, vaultSeen);
     }
 
     private void handleAdviceResult(PluginMessage message)
@@ -919,7 +955,7 @@ public class FarmersAdvicePlugin extends Plugin
         if (panel == null || advicePlan == null) return;
         FarmCrop crop = advicePlan.crop;
         PlantingSupplies supplies = PlantingSupplies.forCrop(crop, inventory.getOrDefault(crop.itemId, 0), inventorySeen,
-            bank.getOrDefault(crop.itemId, 0), bankSeen);
+            bank.getOrDefault(crop.itemId, 0), bankSeen, vault.getOrDefault(crop.itemId, 0), vaultSeen, true);
         String detail = supplies.quantities + (supplies.instruction.isEmpty() ? "" : "<br><b>" + supplies.instruction + "</b>")
             + "<br>" + AdviceUi.xp(crop.xpScore) + " estimated";
         panel.updateHome(supplies.action, detail, destination, message, buttonEnabled, supplies.needsAttention);

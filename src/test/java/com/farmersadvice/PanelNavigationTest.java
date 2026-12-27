@@ -364,6 +364,21 @@ public class PanelNavigationTest
         });
     }
 
+    @Test public void packingShowsItemsInTheVault() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        FarmCrop crop = FarmCropCatalog.all().stream().filter(c -> c.name.equals("Potato seed")).findFirst().get();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, 150, ignored -> { }, false, false, ignored -> { }, () -> { }));
+            ref.get().updateRun(TreePatch.FALADOR.point, crop, Collections.emptyList(), Collections.emptyMap(),
+                Collections.emptyMap(), false, Collections.singletonMap(crop.itemId, 10), true);
+        });
+        SwingUtilities.invokeAndWait(() -> assertTrue(find(ref.get(), JLabel.class).stream()
+            .anyMatch(l -> l.getText().contains("10 in seed vault") && l.getText().contains("withdraw 3"))));
+    }
+
     private static <T extends Component> List<T> find(Container parent, Class<T> type)
     {
         List<T> result = new ArrayList<>();

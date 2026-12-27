@@ -34,4 +34,21 @@ public class HoldingsTest
         }, id -> id == 987654, id -> id == 987654 ? maple : id);
         assertEquals(Integer.valueOf(1), Holdings.combined(Collections.emptyMap(), inventory).get(maple));
     }
+    @Test public void combinesVaultAsAnIndependentStorageSource()
+    {
+        int seed = 5318;
+        java.util.Map<Integer, Integer> combined = Holdings.combined(
+            java.util.Collections.singletonMap(seed, 2), java.util.Collections.singletonMap(seed, 1),
+            java.util.Collections.singletonMap(seed, 4));
+        assertEquals(Integer.valueOf(7), combined.get(seed));
+    }
+    @Test public void transfersInvalidateOnlyTheOtherStorageSnapshot()
+    {
+        java.util.Map<Integer, Integer> old = java.util.Collections.singletonMap(5318, 2);
+        java.util.Map<Integer, Integer> next = java.util.Collections.singletonMap(5318, 1);
+        assertEquals(Holdings.Invalidate.BANK, Holdings.staleStorage(true, old, next, true, false));
+        assertEquals(Holdings.Invalidate.VAULT, Holdings.staleStorage(true, old, next, false, true));
+        assertEquals(Holdings.Invalidate.NONE, Holdings.staleStorage(true, old, old, true, false));
+        assertEquals(Holdings.Invalidate.NONE, Holdings.staleStorage(false, old, next, true, false));
+    }
 }

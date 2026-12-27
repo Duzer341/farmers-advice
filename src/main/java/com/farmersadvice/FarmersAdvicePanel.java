@@ -34,6 +34,7 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel setupTravelCheck = new JLabel();
     private final JLabel setupInventoryStatus = AdviceUi.detail("○ Inventory: waiting to scan");
     private final JLabel setupBankStatus = AdviceUi.detail("○ Bank: open your bank to scan");
+    private final JLabel setupVaultStatus = AdviceUi.detail("○ Seed vault: open to scan");
     private int nearbyTiles = 50;
     private int lastWrapWidth = -1;
     private final JLabel homeRecommendationHeading = AdviceUi.heading("RECOMMENDED");
@@ -71,7 +72,8 @@ final class FarmersAdvicePanel extends PluginPanel
     private List<RunOption> runOptions = java.util.Collections.emptyList();
     private FarmCrop runPrimary;
     private Map<Integer, Integer> runBank = java.util.Collections.emptyMap(), runInventory = java.util.Collections.emptyMap();
-    private boolean runBankSeen;
+    private boolean runBankSeen, runVaultSeen;
+    private Map<Integer, Integer> runVault = java.util.Collections.emptyMap();
     private WorldPoint runFirst, selectedRunRoute;
     private Consumer<WorldPoint> runRoute;
     private final JButton homeGrowing = AdviceUi.action("No growing or ready patches observed.");
@@ -294,10 +296,11 @@ final class FarmersAdvicePanel extends PluginPanel
         AdviceUi.gap(storagePage, 8);
         storagePage.add(setupInventoryStatus);
         storagePage.add(setupBankStatus);
+        storagePage.add(setupVaultStatus);
         AdviceUi.gap(storagePage, 6);
         storagePage.add(responsiveText(storagePage, "Open your bank in game to scan it. Inventory updates while you play."));
         AdviceUi.gap(storagePage, 6);
-        storagePage.add(responsiveText(storagePage, "Seed vault: not supported yet."));
+        storagePage.add(responsiveText(storagePage, "Open the seed vault to scan its contents. Counts are session-only and may become stale."));
         storagePage.add(responsiveText(storagePage, "Patch status: enable Time Tracking and visit each patch."));
         JButton storageBack = AdviceUi.action("Back to setup");
         storagePage.add(storageBack);
@@ -648,15 +651,21 @@ final class FarmersAdvicePanel extends PluginPanel
     void updateRun(WorldPoint first, FarmCrop primary, List<RunOption> options,
         Map<Integer, Integer> bank, Map<Integer, Integer> inventory, boolean bankSeen)
     {
+        updateRun(first, primary, options, bank, inventory, bankSeen, java.util.Collections.emptyMap(), false);
+    }
+    void updateRun(WorldPoint first, FarmCrop primary, List<RunOption> options,
+        Map<Integer, Integer> bank, Map<Integer, Integer> inventory, boolean bankSeen, Map<Integer, Integer> vault, boolean vaultSeen)
+    {
+        Map<Integer, Integer> vaultCopy = new HashMap<>(vault);
         List<RunOption> snapshot = new java.util.ArrayList<>(options);
         Map<Integer, Integer> bankCopy = new HashMap<>(bank), inventoryCopy = new HashMap<>(inventory);
         SwingUtilities.invokeLater(() -> {
             if (java.util.Objects.equals(runFirst, first) && runPrimary != null && runPrimary.itemId == primary.itemId
                 && runBank.equals(bankCopy) && runInventory.equals(inventoryCopy) && runBankSeen == bankSeen
-                && sameRunOptions(runOptions, snapshot)) return;
+                && runVault.equals(vaultCopy) && runVaultSeen == vaultSeen && sameRunOptions(runOptions, snapshot)) return;
             runFirst = first; runPrimary = primary; runOptions = snapshot;
             runSection.setVisible(true);
-            runBank = bankCopy; runInventory = inventoryCopy; runBankSeen = bankSeen;
+            runBank = bankCopy; runInventory = inventoryCopy; runBankSeen = bankSeen; runVault = vaultCopy; runVaultSeen = vaultSeen;
             Set<String> available = new HashSet<>();
             for (RunOption option : snapshot) available.add(option.id);
             runSelected.retainAll(available);
@@ -729,23 +738,40 @@ final class FarmersAdvicePanel extends PluginPanel
             text.append(missing == 0 ? "<br><font color='#78d291'>✓ " : "<br>").append(need).append(" × ").append(names.get(id))
                 .append(" (in inventory: ").append(carried).append(")");
             if (missing == 0) text.append("</font>");
-            if (missing > 0) text.append(runBankSeen ? " · withdraw " + Math.min(missing, available)
-                + (missing > available ? " · short " + (missing - available) : "") : " · bank not scanned");
+            if (missing > 0) {
+                int inVault = runVault.getOrDefault(id, 0);
+                if (runVaultSeen && inVault > 0) text.append(" · ").append(inVault).append(" in seed vault");
+                if (runBankSeen && available > 0) text.append(" · ").append(available).append(" in bank");
+                int known = available + inVault;
+                if (known >= missing) text.append(" · withdraw ").append(missing);
+                else if (runBankSeen && runVaultSeen) text.append(" · short ").append(missing - known);
+                else if (runBankSeen && !runVaultSeen && available < missing) text.append(" · withdraw ").append(Math.min(missing, available)).append(" · short ").append(missing - available).append(" in bank · seed vault not scanned");
+                else text.append(" · check storage");
+            }
         }
         packing.setText(homeHtml(text.toString()));
         packing.setVisible(true);
         highlightSupplies.setVisible(storageIsOpen);
         highlightHandler.accept(highlightSupplies.isSelected() ? missingItems : java.util.Collections.emptySet());
     }
+    void updateVaultStatus(boolean scanned) { SwingUtilities.invokeLater(() ->
+        setScanStatus(setupVaultStatus, "Seed vault", scanned, "open to scan")); }
     void routeStatus(String message) { SwingUtilities.invokeLater(() -> routeStatus.setText(AdviceUi.html(message))); }
     void update(boolean scanned, boolean inventoryScanned, boolean bankScanned, int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
+    {
+        update(scanned, inventoryScanned, bankScanned, false, farmingLevel, oakCount, willowCount, best);
+    }
+    void update(boolean scanned, boolean inventoryScanned, boolean bankScanned, boolean vaultScanned,
+        int farmingLevel, int oakCount, int willowCount, CropRecommendation best)
     {
         SwingUtilities.invokeLater(() -> {
             setStepStatus(setupStorageCheck, bankScanned);
             setScanStatus(setupInventoryStatus, "Inventory", inventoryScanned, "waiting to scan");
             setScanStatus(setupBankStatus, "Bank", bankScanned, "open your bank to scan");
-            status.setText(AdviceUi.html(scanned ? (bankScanned ? (inventoryScanned ? "Bank and inventory" : "Bank · inventory not scanned") : "Inventory · bank not scanned")
-                + " · Farming " + farmingLevel : "Open your bank to scan."));
+            status.setText(AdviceUi.html(scanned ? (inventoryScanned ? "Inventory scanned" : "Inventory not scanned")
+                + " · " + (bankScanned ? "Bank scanned" : "Bank not scanned")
+                + " · " + (vaultScanned ? "Seed vault scanned" : "Seed vault not scanned")
+                + " · Farming " + farmingLevel : "Open your bank or seed vault to scan."));
             status.setToolTipText(scanned ? "Oak: " + oakCount + " · Willow: " + willowCount : null);
             advice.setText(!scanned ? "No bank scan yet" : best != null ? best.name : "No eligible saplings");
             xp.setText(AdviceUi.html(best == null ? " " : AdviceUi.xp(best.xp) + " estimated"));
