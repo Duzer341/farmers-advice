@@ -132,6 +132,53 @@ final class FarmingSandbox implements AutoCloseable
         data.put("reached", true); data.put("target", target); data.put("path", Collections.singletonList(target));
         bus.post(new PluginMessage("shortestpath", "result", data)); drain();
     }
+    void openTravelScan() throws Exception
+    {
+        click("Settings"); click("Recommended patches"); click("Find recommended patches");
+    }
+    @SuppressWarnings("unchecked")
+    List<TravelOpportunity> travelOptions() throws Exception
+    {
+        Field f = FarmersAdvicePanel.class.getDeclaredField("currentTravelOptions"); f.setAccessible(true);
+        final List<TravelOpportunity> snapshot = new ArrayList<>();
+        SwingUtilities.invokeAndWait(() -> {
+            try { snapshot.addAll((List<TravelOpportunity>) f.get(panel)); }
+            catch (IllegalAccessException e) { throw new AssertionError(e); }
+        });
+        return snapshot;
+    }
+    /** Supply synthetic walk paths: these do not model obstacles or prove real-world accessibility. */
+    List<PluginMessage> completeTravelScan(java.util.function.Function<PluginMessage, String> mode) throws Exception
+    {
+        List<PluginMessage> requests = new ArrayList<>();
+        for (int i = 0; i < 500; i++) {
+            String id = (String) field("travelRouteQuery").get(plugin);
+            if (id == null) return requests;
+            PluginMessage request = last("query", id); requests.add(request);
+            WorldPoint start = (WorldPoint) request.getData().get("start");
+            WorldPoint end = (WorldPoint) ((java.util.Collection<?>) request.getData().get("target")).iterator().next();
+            Map<String, Object> result = new HashMap<>();
+            result.put("id", id); result.put("start", start); result.put("target", end); result.put("reached", true);
+            List<WorldPoint> path = new ArrayList<>(); path.add(start);
+            WorldPoint point = start;
+            while (!point.equals(end)) {
+                point = new WorldPoint(point.getX() + Integer.compare(end.getX(), point.getX()),
+                    point.getY() + Integer.compare(end.getY(), point.getY()), point.getPlane());
+                path.add(point);
+            }
+            String responseMode = mode.apply(request);
+            if ("detour".equals(responseMode)) {
+                WorldPoint adjacent = new WorldPoint(start.getX() + 1, start.getY(), start.getPlane());
+                for (int n = 0; n < 101; n++) { path.add(1, adjacent); path.add(2, start); }
+            }
+            result.put("path", path);
+            result.put("transports", "unknown".equals(responseMode)
+                ? Collections.singletonList(Collections.singletonMap("origin", start)) : Collections.emptyList());
+            bus.post(new PluginMessage("shortestpath", "result", result)); drain();
+        }
+        throw new AssertionError("Travel scan did not finish within 500 replies");
+    }
+
     PluginMessage last(String name, String idPrefix)
     {
         for (int i = messages.size() - 1; i >= 0; i--) {
@@ -144,6 +191,24 @@ final class FarmingSandbox implements AutoCloseable
     void click(String text) throws Exception
     {
         SwingUtilities.invokeAndWait(() -> button(panel, text).doClick()); drain();
+    }
+    void setVisibleSpinner(int value) throws Exception
+    {
+        SwingUtilities.invokeAndWait(() -> {
+            javax.swing.JSpinner spinner = findSpinner(panel);
+            if (spinner == null) throw new AssertionError("No visible spinner");
+            spinner.setValue(value);
+        });
+        drain();
+    }
+    private static javax.swing.JSpinner findSpinner(Component component)
+    {
+        if (!component.isVisible()) return null;
+        if (component instanceof javax.swing.JSpinner) return (javax.swing.JSpinner) component;
+        if (component instanceof Container) for (Component child : ((Container) component).getComponents()) {
+            javax.swing.JSpinner found = findSpinner(child); if (found != null) return found;
+        }
+        return null;
     }
     String label(String name) throws Exception
     {

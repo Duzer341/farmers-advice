@@ -286,6 +286,13 @@ public class FarmersAdvicePlugin extends Plugin
         { travelUnlockSnapshot = null; travelSuppliesSnapshot = null; }
         if (profileReady) checkTravelUnlocks();
         if (!profileReady && before != null) refreshTravel();
+        // A bank event may have arrived before the profile was available, including
+        // when a later inventory event resolves the profile before this tick.
+        if (profileReady && !bankSeen && bankUi != null && !bankUi.isHidden())
+        {
+            ItemContainer openBank = client.getItemContainer(InventoryID.BANK);
+            if (openBank != null) scanBank(openBank);
+        }
         if (profileReady && !java.util.Objects.equals(before, travelProfile))
         {
             if (before != null) refreshPanel();
@@ -670,13 +677,15 @@ public class FarmersAdvicePlugin extends Plugin
     {
         if (client.getGameState() != GameState.LOGGED_IN) return false;
         String profile = configManager.getRSProfileKey();
-        if (profile == null) { clearTravelEvidence(); return false; }
+        if (profile == null)
+        {
+            if (travelProfile != null) clearCharacterSnapshots();
+            clearTravelEvidence();
+            return false;
+        }
         if (!profile.equals(travelProfile))
         {
-            if (travelProfile != null)
-            {
-                bank.clear(); inventory.clear(); vault.clear(); bankSeen = false; inventorySeen = false; vaultSeen = false;
-            }
+            if (travelProfile != null) clearCharacterSnapshots();
             travelEvidence.selectProfile(profile);
             travelProfile = profile;
             ItemContainer inv = client.getItemContainer(InventoryID.INV);
@@ -688,6 +697,31 @@ public class FarmersAdvicePlugin extends Plugin
             if (widget != null && !widget.isHidden() && openBank != null) recordTravel(openBank, travelBank, true);
         }
         return true;
+    }
+
+    /** Never retain account-specific observations while changing or losing the active profile. */
+    private void clearCharacterSnapshots()
+    {
+        bank.clear(); inventory.clear(); vault.clear();
+        bankSeen = false; inventorySeen = false; vaultSeen = false; vaultWasOpen = false;
+        patchStates.clear(); farmStates.clear(); alertedPatches.clear(); alertedFarmPatches.clear(); patchProfile = null;
+        cancelPendingRoute(); cancelAlsoClear(); activeAlso = null; activeAlsoTarget = null;
+        cancelAdvice(); higherXpPlan = null; cancelTravelRoutes();
+        travelUnlockSnapshot = null; travelSuppliesSnapshot = null;
+        lastTrackedPosition = null; trackedPositionTicks = 0;
+        if (otherPanel != null) otherPanel.update(false, 0, java.util.Collections.emptyMap(), java.util.Collections.emptyMap());
+        if (panel != null)
+        {
+            panel.update(false, false, false, false, 0, 0, 0, null); panel.updateVaultStatus(false);
+            panel.updateTravel(java.util.Collections.emptyList()); panel.clearTravelUpdate();
+            panel.resetAlsoRoute(" "); panel.updateTrackedPatches(java.util.Collections.emptyList());
+            panel.updateAlso("Visit patches to refresh advice.", null);
+            panel.updateHigherXp(null); panel.clearRun();
+            panel.updateHome("Waiting for character", "Waiting for character data before making recommendations.", "", "", false);
+            Map<TreePatch, TreePatchStatus> unknown = new EnumMap<>(TreePatch.class);
+            for (TreePatch patch : TreePatch.values()) unknown.put(patch, TreePatchStatus.unknown());
+            panel.updatePatchStates(unknown, clock.instant().getEpochSecond());
+        }
     }
 
     private void recordTravel(ItemContainer container, Map<Integer, Integer> target, boolean fromBank)
@@ -870,19 +904,19 @@ public class FarmersAdvicePlugin extends Plugin
 
     private void scanBank(ItemContainer container)
     {
-        boolean travelReady = syncTravelProfile();
+        if (!syncTravelProfile()) return;
         bank.clear();
         bank.putAll(BankScanner.scan(container.getItems(),
             id -> itemManager.getItemComposition(id).getPlaceholderTemplateId() != -1,
             itemManager::canonicalize));
         bankSeen = true;
-        if (travelReady) recordTravel(container, travelBank, true);
+        recordTravel(container, travelBank, true);
         refreshPanel();
     }
 
     private void scanInventory(ItemContainer container)
     {
-        boolean travelReady = syncTravelProfile();
+        if (!syncTravelProfile()) return;
         Map<Integer, Integer> nextInventory = Holdings.inventory(container.getItems(),
             id -> itemManager.getItemComposition(id).getNote() != -1
                 || itemManager.getItemComposition(id).getPlaceholderTemplateId() != -1,
@@ -895,7 +929,7 @@ public class FarmersAdvicePlugin extends Plugin
         else if (stale == Holdings.Invalidate.VAULT) { vault.clear(); vaultSeen = false; }
         inventory.clear(); inventory.putAll(nextInventory);
         inventorySeen = true;
-        if (travelReady) recordTravel(container, travelInventory, false);
+        recordTravel(container, travelInventory, false);
         refreshPanel();
     }
 
