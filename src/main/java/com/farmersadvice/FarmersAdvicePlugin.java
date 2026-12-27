@@ -37,6 +37,7 @@ import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.util.ImageUtil;
 
@@ -51,6 +52,9 @@ public class FarmersAdvicePlugin extends Plugin
     @Inject private ConfigManager configManager;
     @Inject private ScheduledExecutorService executor;
     @Inject private Notifier notifier;
+    @Inject private OverlayManager overlayManager;
+    @Inject private SupplyHighlightOverlay supplyOverlay;
+    private Boolean storageOpen;
     private static final String CONFIG_GROUP = "farmersadvice";
     private String travelRouteQuery;
     private String travelRouteProfile;
@@ -132,6 +136,8 @@ public class FarmersAdvicePlugin extends Plugin
             Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "setupTravelDone")),
             step -> configManager.setConfiguration(CONFIG_GROUP, "setup" + ("locations".equals(step) ? "Locations" : "Travel") + "Done", true),
             () -> configManager.setConfiguration(CONFIG_GROUP, "setupCompleted", true));
+        panel.setHighlightHandler(supplyOverlay::setMissing);
+        overlayManager.add(supplyOverlay);
         panel.setTravelHandler(this::addTravelOpportunity);
         panel.setTravelScanHandler(() -> clientThread.invokeLater(this::scanTravelRoutes));
         panel.updateTravel(java.util.Collections.emptyList());
@@ -164,6 +170,9 @@ public class FarmersAdvicePlugin extends Plugin
         cancelAdvice();
         cancelTravelRoutes();
         toolbar.removeNavigation(navButton);
+        overlayManager.remove(supplyOverlay);
+        supplyOverlay.setMissing(java.util.Collections.emptySet());
+        storageOpen = null;
         bank.clear();
         inventory.clear();
         clearTravelEvidence();
@@ -195,7 +204,8 @@ public class FarmersAdvicePlugin extends Plugin
             inventorySeen = false;
             cancelPendingRoute();
             cancelAdvice();
-            if (panel != null) { panel.routeStatus("Log in and request a route."); panel.clearTravelUpdate(); }
+            if (panel != null) { panel.routeStatus("Log in and request a route."); panel.clearTravelUpdate(); panel.updateTrackedPatches(java.util.Collections.emptyList()); panel.setStorageOpen(false); }
+            storageOpen = null;
             refreshPanel();
             patchProfile = null;
             patchStates.clear();
@@ -233,6 +243,10 @@ public class FarmersAdvicePlugin extends Plugin
     @Subscribe public void onGameTick(GameTick event)
     {
         if (client.getGameState() != GameState.LOGGED_IN) return;
+        Widget bankUi = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
+        Widget vaultUi = client.getWidget(InterfaceID.SeedVault.UNIVERSE);
+        boolean open = (bankUi != null && !bankUi.isHidden()) || (vaultUi != null && !vaultUi.isHidden());
+        if (!java.util.Objects.equals(storageOpen, open)) { storageOpen = open; if (panel != null) panel.setStorageOpen(open); }
         String before = travelProfile;
         boolean profileReady = syncTravelProfile();
         if (profileReady && !java.util.Objects.equals(before, travelProfile))
@@ -766,6 +780,7 @@ public class FarmersAdvicePlugin extends Plugin
         for (FarmPatch patch : allFarmPatches)
             if (Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "other_" + patch.id))) other.add(patch.id);
         updateAlsoAdvice(trees, other);
+        updateTrackedPatches(trees, other);
         Map<Integer, Integer> available = Holdings.combined(bank, inventory);
         AdvicePlan next = AdvicePlan.choose(level, available, trees, other, patchStates, farmStates, allFarmPatches);
         if (next == null)
@@ -828,6 +843,31 @@ public class FarmersAdvicePlugin extends Plugin
             if (growing == null && state.state == FarmObservation.State.GROWING && patch.point != null) { growing = text; growingPoint = patch.point; }
         }
         panel.updateAlso(growing == null ? "No growing or ready patches observed." : growing, growingPoint);
+    }
+
+    private void updateTrackedPatches(Set<TreePatch> trees, Set<String> other)
+    {
+        long now = java.time.Instant.now().getEpochSecond();
+        List<TrackedPatch> items = new java.util.ArrayList<>();
+        for (TreePatch patch : TreePatch.values()) {
+            TreePatchStatus state = patchStates.get(patch);
+            if (state == null || state.crop.isEmpty()) continue;
+            boolean ready = trees.contains(patch) && (state.state == TreePatchStatus.State.READY
+                || state.state == TreePatchStatus.State.MAY_BE_READY);
+            items.add(new TrackedPatch(patch.label + " · Tree", AdviceUi.patchText(state.display(now)), patch.point, ready));
+        }
+        for (FarmPatch patch : allFarmPatches) {
+            FarmObservation state = farmStates.get(patch.id);
+            if (state == null || state.crop.isEmpty()) continue;
+            boolean ready = other.contains(patch.id) && (state.state == FarmObservation.State.READY
+                || state.state == FarmObservation.State.MATURE || state.state == FarmObservation.State.MAY_BE_READY);
+            items.add(new TrackedPatch(patch.label + " · " + patch.type.toString(), AdviceUi.patchText(state.display(now)), patch.point, ready));
+        }
+        WorldPoint player = client.getLocalPlayer() == null ? null : client.getLocalPlayer().getWorldLocation();
+        items.sort(java.util.Comparator.comparing((TrackedPatch p) -> !p.ready)
+            .thenComparingInt(p -> player == null || p.point == null ? Integer.MAX_VALUE : player.distanceTo(p.point))
+            .thenComparing(p -> p.title));
+        panel.updateTrackedPatches(items);
     }
 
     private int nearbyTiles()

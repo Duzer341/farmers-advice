@@ -316,6 +316,54 @@ public class PanelNavigationTest
                 && l.getText().contains("width='240'")));
         });
     }
+    @Test public void trackedReadyPatchesAppearSeparatelyAndRoute() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        AtomicReference<net.runelite.api.coords.WorldPoint> routed = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, routed::set, false, 50, ignored -> { }, 150, ignored -> { }, false, false, ignored -> { }, () -> { }));
+            ref.get().updateTrackedPatches(java.util.Arrays.asList(
+                new TrackedPatch("Guild N · Allotment", "Potato harvestable", TreePatch.FALADOR.point, true),
+                new TrackedPatch("Guild S · Allotment", "Potato may be ready", TreePatch.LUMBRIDGE.point, true),
+                new TrackedPatch("Varrock · Tree", "Maple growing; up to 2h", TreePatch.VARROCK.point, false)));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            JButton north = find(ref.get(), JButton.class).stream().filter(b -> b.getText().contains("Guild N") && b.getText().contains("Potato")).findFirst().get();
+            assertTrue(find(ref.get(), JButton.class).stream().anyMatch(b -> b.getText().contains("Guild S") && b.getText().contains("Potato")));
+            north.doClick(); assertEquals(TreePatch.FALADOR.point, routed.get());
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Current patches")).findFirst().get().doClick();
+            assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Maple growing")));
+            assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Potato harvestable")));
+        });
+    }
+
+    @Test public void highlightingTracksOnlyMissingSelectedItems() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        AtomicReference<Set<Integer>> ids = new AtomicReference<>();
+        FarmCrop crop = FarmCropCatalog.all().stream().filter(c -> c.name.equals("Potato seed")).findFirst().get();
+        FarmCrop flower = FarmCropCatalog.all().stream().filter(c -> c.name.equals("Marigold seed")).findFirst().get();
+        RunOption extra = new RunOption("flower", "Falador", TreePatch.FALADOR.point, flower, true, false);
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, 150, ignored -> { }, false, false, ignored -> { }, () -> { }));
+            ref.get().setHighlightHandler(ids::set);
+            ref.get().updateRun(TreePatch.FALADOR.point, crop, Collections.singletonList(extra), Collections.emptyMap(), Collections.emptyMap(), true);
+            ref.get().setStorageOpen(true);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            JCheckBox highlight = find(ref.get(), JCheckBox.class).stream().filter(b -> b.getText().equals("Highlight missing supplies")).findFirst().get();
+            assertTrue(highlight.isVisible()); highlight.doClick();
+            assertEquals(Collections.singleton(crop.itemId), ids.get());
+            find(ref.get(), JCheckBox.class).stream().filter(b -> b.getText().contains("Marigold seed")).findFirst().get().doClick();
+            assertTrue(ids.get().contains(flower.itemId));
+            highlight.doClick(); assertTrue(ids.get().isEmpty());
+        });
+    }
+
     private static <T extends Component> List<T> find(Container parent, Class<T> type)
     {
         List<T> result = new ArrayList<>();
