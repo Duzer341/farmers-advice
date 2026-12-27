@@ -425,8 +425,14 @@ final class FarmersAdvicePanel extends PluginPanel
 
     void updateHome(String crop, String details, String destination, String message, boolean routeReady)
     {
+        updateHome(crop, details, destination, message, routeReady, false);
+    }
+
+    void updateHome(String crop, String details, String destination, String message, boolean routeReady, boolean suppliesNeeded)
+    {
         SwingUtilities.invokeLater(() -> {
-            homeRecommendationHeading.setText(message.startsWith("Long walk:") ? "TRAVEL NEEDS REVIEW" : "RECOMMENDED");
+            homeRecommendationHeading.setText(suppliesNeeded ? "SUPPLIES NEEDED" : message.startsWith("Long walk:") ? "TRAVEL NEEDS REVIEW" : "RECOMMENDED");
+            homeRoute.setText(suppliesNeeded ? "Show patch route" : "Show route");
             homeCrop.setText(homeHtml("<b>" + crop + "</b>"));
             homeReason.setText(homeHtml("Best available XP estimate"));
             homeReason.setVisible(false);

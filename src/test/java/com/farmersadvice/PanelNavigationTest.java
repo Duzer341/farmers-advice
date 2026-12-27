@@ -182,6 +182,28 @@ public class PanelNavigationTest
             assertTrue(labels.stream().anyMatch(l -> l.getText().contains("✓ Inventory: scanned")));
         });
     }
+    @Test public void missingSuppliesAreProminentAndPatchRouteRemainsAvailable() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, 150, ignored -> { },
+                false, false, ignored -> { }, () -> { }));
+            ref.get().updateHome("Get Maple sapling", "0 in inventory · 4 in bank<br>Withdraw 1 before heading to the patch.",
+                "Falador Park", "About 38 walking tiles.", true, true);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("SUPPLIES NEEDED")));
+            assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Withdraw 1")));
+            assertTrue(find(ref.get(), JButton.class).stream().anyMatch(b -> b.getText().equals("Show patch route") && b.isEnabled()));
+            ref.get().updateHome("Plant Maple sapling", "1 in inventory", "Falador Park", "", true, false);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Plant Maple sapling")));
+            assertTrue(find(ref.get(), JButton.class).stream().anyMatch(b -> b.getText().equals("Show route") && b.isEnabled()));
+        });
+    }
     @Test public void recommendationRewrapsWhenSidebarWidthChanges() throws Exception
     {
         AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();

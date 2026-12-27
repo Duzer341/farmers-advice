@@ -495,7 +495,7 @@ public class FarmersAdvicePlugin extends Plugin
         WorldPoint player = client.getLocalPlayer().getWorldLocation();
         if (player == null) return;
         String key = next.crop.itemId + ":" + bank.getOrDefault(next.crop.itemId, 0) + ":"
-            + inventory.getOrDefault(next.crop.itemId, 0) + ":" + bankSeen + ":" + next.destinations.keySet() + ":" + player.getPlane()
+            + inventory.getOrDefault(next.crop.itemId, 0) + ":" + inventorySeen + ":" + bankSeen + ":" + next.destinations.keySet() + ":" + player.getPlane()
             + ":" + (player.getX() / 16) + ":" + (player.getY() / 16);
         advicePlan = next;
         if (key.equals(adviceKey)) { updateRunOptions(trees, other); return; }
@@ -598,10 +598,11 @@ public class FarmersAdvicePlugin extends Plugin
     {
         if (panel == null || advicePlan == null) return;
         FarmCrop crop = advicePlan.crop;
-        String quantities = inventory.getOrDefault(crop.itemId, 0) + " in inventory · "
-            + (bankSeen ? bank.getOrDefault(crop.itemId, 0) + " in bank" : "bank not scanned");
-        panel.updateHome("Plant " + crop.name, AdviceUi.xp(crop.xpScore) + " estimated"
-            + "<br>" + quantities, destination, message, buttonEnabled);
+        PlantingSupplies supplies = PlantingSupplies.forCrop(crop, inventory.getOrDefault(crop.itemId, 0), inventorySeen,
+            bank.getOrDefault(crop.itemId, 0), bankSeen);
+        String detail = supplies.quantities + (supplies.instruction.isEmpty() ? "" : "<br><b>" + supplies.instruction + "</b>")
+            + "<br>" + AdviceUi.xp(crop.xpScore) + " estimated";
+        panel.updateHome(supplies.action, detail, destination, message, buttonEnabled, supplies.needsAttention);
     }
 
     private void showAdviceRoute()
