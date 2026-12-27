@@ -103,6 +103,8 @@ public class FarmersAdvicePlugin extends Plugin
     private String patchProfile;
     private int patchRefreshTicks;
     private int adviceRecheckTicks;
+    private int trackedPositionTicks;
+    private WorldPoint lastTrackedPosition;
     private String travelUnlockSnapshot;
     private String travelSuppliesSnapshot;
 
@@ -176,6 +178,7 @@ public class FarmersAdvicePlugin extends Plugin
         overlayManager.remove(supplyOverlay);
         supplyOverlay.setMissing(java.util.Collections.emptySet());
         storageOpen = null;
+        lastTrackedPosition = null; trackedPositionTicks = 0;
         bank.clear();
         inventory.clear();
         vault.clear(); vaultSeen = false; vaultWasOpen = false;
@@ -211,6 +214,7 @@ public class FarmersAdvicePlugin extends Plugin
             cancelAdvice();
             if (panel != null) { panel.routeStatus("Log in and request a route."); panel.clearTravelUpdate(); panel.updateTrackedPatches(java.util.Collections.emptyList()); panel.setStorageOpen(false); }
             storageOpen = null;
+            lastTrackedPosition = null; trackedPositionTicks = 0;
             refreshPanel();
             patchProfile = null;
             patchStates.clear();
@@ -274,6 +278,14 @@ public class FarmersAdvicePlugin extends Plugin
         {
             ItemContainer carried = client.getItemContainer(InventoryID.INV);
             if (carried != null) scanInventory(carried);
+        }
+        if (++trackedPositionTicks >= 5) {
+            trackedPositionTicks = 0;
+            WorldPoint position = client.getLocalPlayer() == null ? null : client.getLocalPlayer().getWorldLocation();
+            if (position != null && !position.equals(lastTrackedPosition)) {
+                lastTrackedPosition = position;
+                if (panel != null) updateTrackedPatches(enabledTrees(), enabledOtherPatches());
+            }
         }
         if (++adviceRecheckTicks >= 120 && adviceQuery == null)
         {
@@ -806,15 +818,8 @@ public class FarmersAdvicePlugin extends Plugin
             return;
         }
         int level = client.getRealSkillLevel(Skill.FARMING);
-        Set<TreePatch> trees = EnumSet.noneOf(TreePatch.class);
-        for (TreePatch patch : TreePatch.values())
-        {
-            String value = configManager.getConfiguration(CONFIG_GROUP, "patch_" + patch.name());
-            if (value == null ? patch.defaultEnabled : Boolean.parseBoolean(value)) trees.add(patch);
-        }
-        Set<String> other = new HashSet<>();
-        for (FarmPatch patch : allFarmPatches)
-            if (Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "other_" + patch.id))) other.add(patch.id);
+        Set<TreePatch> trees = enabledTrees();
+        Set<String> other = enabledOtherPatches();
         updateAlsoAdvice(trees, other);
         updateTrackedPatches(trees, other);
         Map<Integer, Integer> available = Holdings.combined(bank, inventory, vault);
@@ -852,6 +857,24 @@ public class FarmersAdvicePlugin extends Plugin
         eventBus.post(ShortestPathProtocol.query(query, next.destinations.keySet()));
     }
 
+    private Set<TreePatch> enabledTrees()
+    {
+        Set<TreePatch> trees = EnumSet.noneOf(TreePatch.class);
+        for (TreePatch patch : TreePatch.values()) {
+            String value = configManager.getConfiguration(CONFIG_GROUP, "patch_" + patch.name());
+            if (value == null ? patch.defaultEnabled : Boolean.parseBoolean(value)) trees.add(patch);
+        }
+        return trees;
+    }
+
+    private Set<String> enabledOtherPatches()
+    {
+        Set<String> other = new HashSet<>();
+        for (FarmPatch patch : allFarmPatches)
+            if (Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "other_" + patch.id))) other.add(patch.id);
+        return other;
+    }
+
     private void updateAlsoAdvice(Set<TreePatch> trees, Set<String> other)
     {
         long now = java.time.Instant.now().getEpochSecond();
@@ -885,22 +908,26 @@ public class FarmersAdvicePlugin extends Plugin
     {
         long now = java.time.Instant.now().getEpochSecond();
         List<TrackedPatch> items = new java.util.ArrayList<>();
+        WorldPoint player = client.getLocalPlayer() == null ? null : client.getLocalPlayer().getWorldLocation();
+        int nearbyDistance = nearbyTiles();
         for (TreePatch patch : TreePatch.values()) {
             TreePatchStatus state = patchStates.get(patch);
             if (state == null || state.crop.isEmpty()) continue;
             boolean ready = trees.contains(patch) && (state.state == TreePatchStatus.State.READY
                 || state.state == TreePatchStatus.State.MAY_BE_READY);
-            items.add(new TrackedPatch(patch.label + " · Tree", AdviceUi.patchText(state.display(now)), patch.point, ready));
+            boolean clearNearby = TrackedPatch.nearbyDead(trees.contains(patch), state.state == TreePatchStatus.State.DEAD, player, patch.point, nearbyDistance);
+            items.add(new TrackedPatch(patch.label + " · Tree", AdviceUi.patchText(state.display(now)), patch.point, ready, clearNearby));
         }
         for (FarmPatch patch : allFarmPatches) {
             FarmObservation state = farmStates.get(patch.id);
             if (state == null || state.crop.isEmpty()) continue;
             boolean ready = other.contains(patch.id) && (state.state == FarmObservation.State.READY
                 || state.state == FarmObservation.State.MATURE || state.state == FarmObservation.State.MAY_BE_READY);
-            items.add(new TrackedPatch(patch.label + " · " + patch.type.toString(), AdviceUi.patchText(state.display(now)), patch.point, ready));
+            boolean clearNearby = TrackedPatch.nearbyDead(other.contains(patch.id), state.state == FarmObservation.State.DEAD, player, patch.point, nearbyDistance);
+            items.add(new TrackedPatch(patch.label + " · " + patch.type.toString(), AdviceUi.patchText(state.display(now)), patch.point, ready, clearNearby));
         }
-        WorldPoint player = client.getLocalPlayer() == null ? null : client.getLocalPlayer().getWorldLocation();
-        items.sort(java.util.Comparator.comparing((TrackedPatch p) -> !p.ready)
+        items.sort(java.util.Comparator.comparing((TrackedPatch p) -> !p.clearNearby)
+            .thenComparing(p -> !p.ready)
             .thenComparingInt(p -> player == null || p.point == null ? Integer.MAX_VALUE : player.distanceTo(p.point))
             .thenComparing(p -> p.title));
         panel.updateTrackedPatches(items);

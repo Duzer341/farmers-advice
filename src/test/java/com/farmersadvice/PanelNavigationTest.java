@@ -346,6 +346,34 @@ public class PanelNavigationTest
         });
     }
 
+    @Test public void nearbyDeadPatchAppearsAlongsideReadyCropsAndDisappearsAfterClearing() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        AtomicReference<net.runelite.api.coords.WorldPoint> routed = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, routed::set, false, 50, ignored -> { }, 150, ignored -> { }, false, false, ignored -> { }, () -> { }));
+            ref.get().updateTrackedPatches(java.util.Arrays.asList(
+                new TrackedPatch("Farming Guild · Flower", "Limpwurt dead · seen 1m ago", TreePatch.FALADOR.point, false, true),
+                new TrackedPatch("Varrock · Tree", "Maple may be ready", TreePatch.VARROCK.point, true)));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            JButton clear = find(ref.get(), JButton.class).stream().filter(b -> b.getText().contains("Check and clear if dead")).findFirst().get();
+            assertTrue(clear.getText().contains("Limpwurt dead"));
+            assertTrue(find(ref.get(), JButton.class).stream().anyMatch(b -> b.getText().contains("Maple may be ready")));
+            clear.doClick(); assertEquals(TreePatch.FALADOR.point, routed.get());
+            ref.get().updateTrackedPatches(java.util.Arrays.asList(
+                new TrackedPatch("Farming Guild · Flower", "Limpwurt dead · seen 1m ago", TreePatch.FALADOR.point, false, false),
+                new TrackedPatch("Varrock · Tree", "Maple may be ready", TreePatch.VARROCK.point, true)));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertFalse(find(ref.get(), JButton.class).stream().anyMatch(b -> b.getText().contains("Check and clear if dead")));
+            ref.get().updateTrackedPatches(Collections.singletonList(new TrackedPatch("Varrock · Tree", "Maple may be ready", TreePatch.VARROCK.point, true)));
+        });
+        SwingUtilities.invokeAndWait(() -> assertFalse(find(ref.get(), JButton.class).stream().anyMatch(b -> b.getText().contains("Check and clear if dead"))));
+    }
+
     @Test public void highlightingTracksOnlyMissingSelectedItems() throws Exception
     {
         AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();

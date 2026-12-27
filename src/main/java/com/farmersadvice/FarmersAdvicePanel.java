@@ -591,7 +591,7 @@ final class FarmersAdvicePanel extends PluginPanel
         List<TrackedPatch> snapshot = new java.util.ArrayList<>(items);
         SwingUtilities.invokeLater(() -> {
             StringBuilder key = new StringBuilder();
-            for (TrackedPatch item : snapshot) key.append(item.title).append('|').append(item.status).append('|').append(item.point).append('|').append(item.ready).append(';');
+            for (TrackedPatch item : snapshot) key.append(item.title).append('|').append(item.status).append('|').append(item.point).append('|').append(item.ready).append('|').append(item.clearNearby).append(';');
             if (key.toString().equals(trackedKey)) return;
             trackedKey = key.toString();
             currentRows.removeAll(); moreReadyRows.removeAll();
@@ -605,10 +605,6 @@ final class FarmersAdvicePanel extends PluginPanel
                     currentRows.add(heading); AdviceUi.gap(currentRows, 4);
                 }
                 addCurrentPatch(item);
-                JButton also = AdviceUi.action(homeHtml(item.title + ": " + item.status + (item.point == null ? "" : "<br><b>Click to show route</b>")));
-                also.setHorizontalAlignment(JButton.LEFT); also.setEnabled(item.point != null);
-                also.addActionListener(e -> { selectedAlso = item.point; readyRouteStatus.setText(homeHtml("Finding route…")); runRoute.accept(item.point); });
-                moreReadyRows.add(also); AdviceUi.gap(moreReadyRows, 4);
             }
             boolean otherHeading = false;
             for (TrackedPatch item : snapshot) {
@@ -622,8 +618,19 @@ final class FarmersAdvicePanel extends PluginPanel
                 }
                 addCurrentPatch(item);
             }
-            alsoCard.setVisible(ready == 0);
-            homeGrowing.setVisible(ready == 0); alsoStatus.setVisible(ready == 0);
+            int suggestions = 0;
+            for (TrackedPatch item : snapshot) {
+                if (!item.ready && !item.clearNearby) continue;
+                String description = item.title + ": " + item.status
+                    + (item.clearNearby ? "<br><b>Check and clear if dead</b>" : "")
+                    + (item.point == null ? "" : "<br><b>Click to show route</b>");
+                JButton also = AdviceUi.action(homeHtml(description));
+                also.setHorizontalAlignment(JButton.LEFT); also.setEnabled(item.point != null);
+                also.addActionListener(e -> { selectedAlso = item.point; readyRouteStatus.setText(homeHtml("Finding route…")); runRoute.accept(item.point); });
+                moreReadyRows.add(also); AdviceUi.gap(moreReadyRows, 4); suggestions++;
+            }
+            alsoCard.setVisible(suggestions == 0);
+            homeGrowing.setVisible(suggestions == 0); alsoStatus.setVisible(suggestions == 0);
             currentRows.revalidate(); currentRows.repaint(); moreReadyRows.revalidate(); moreReadyRows.repaint();
         });
     }
