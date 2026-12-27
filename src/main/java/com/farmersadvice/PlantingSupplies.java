@@ -25,7 +25,7 @@ final class PlantingSupplies
                 "Check your inventory before heading to the patch.", true);
         int missing = Math.max(0, crop.quantity - carried);
         if (missing > 0)
-            return new PlantingSupplies("Get " + crop.name, quantities,
+            return new PlantingSupplies("Get " + crop.name + (bankSeen && banked >= missing ? " from bank" : ""), quantities,
                 bankSeen && banked >= missing ? "Withdraw " + missing + " before heading to the patch."
                     : "Get " + missing + " more before heading to the patch.", true);
         return new PlantingSupplies("Plant " + crop.name, quantities, "", false);

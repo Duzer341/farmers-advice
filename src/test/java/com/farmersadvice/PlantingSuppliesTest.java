@@ -10,7 +10,7 @@ public class PlantingSuppliesTest
     @Test public void tellsPlayerToWithdrawOnlyTheMissingQuantity()
     {
         PlantingSupplies result = PlantingSupplies.forCrop(crop, 1, true, 10, true);
-        assertEquals("Get Potato seed", result.action);
+        assertEquals("Get Potato seed from bank", result.action);
         assertEquals("1 in inventory · 10 in bank", result.quantities);
         assertEquals("Withdraw 2 before heading to the patch.", result.instruction);
         assertTrue(result.needsAttention);
@@ -35,6 +35,7 @@ public class PlantingSuppliesTest
     @Test public void doesNotClaimUnknownBankHasTheMissingSeeds()
     {
         PlantingSupplies result = PlantingSupplies.forCrop(crop, 1, true, 0, false);
+        assertEquals("Get Potato seed", result.action);
         assertEquals("Get 2 more before heading to the patch.", result.instruction);
         assertTrue(result.quantities.contains("bank not scanned"));
     }
