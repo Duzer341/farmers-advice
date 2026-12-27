@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -95,7 +96,7 @@ public class PanelNavigationTest
         FarmCrop flower = FarmCropCatalog.all().stream().filter(c -> c.name.equals("Marigold seed")).findFirst().get();
         java.util.Map<Integer, Integer> bank = new java.util.HashMap<>();
         bank.put(herb.itemId, 1); bank.put(allotment.itemId, 6); bank.put(flower.itemId, 1);
-        java.util.Set<String> enabled = RecommendedPatches.others(false, true, false);
+        java.util.Set<String> enabled = new java.util.HashSet<>(java.util.Arrays.asList("FALADOR_HERB", "FALADOR_FLOWER", "FALADOR_ALLOTMENT_NW", "FALADOR_ALLOTMENT_SE"));
         FarmPatch primary = FarmPatch.all().stream().filter(p -> p.id.equals("FALADOR_HERB")).findFirst().get();
         java.util.List<RunOption> options = RunOption.find(primary.point, herb, 20, bank, EnumSet.noneOf(TreePatch.class),
             enabled, Collections.emptyMap(), Collections.emptyMap(), FarmPatch.all(), 50);
@@ -136,13 +137,35 @@ public class PanelNavigationTest
         SwingUtilities.invokeAndWait(() -> {
             assertFalse(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Ardougne farm")));
             find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Settings")).findFirst().get().doClick();
-            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Suggested farms")).findFirst().get().doClick();
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Recommended patches")).findFirst().get().doClick();
             assertTrue(find(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("Ardougne farm")));
             assertTrue(selected.isEmpty());
             find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Add suggested patches")).findFirst().get().doClick();
             assertEquals(3, selected.size());
             assertFalse(selected.contains("ARDOUGNE_HERB"));
             assertTrue(selected.contains("ARDOUGNE_FLOWER"));
+        });
+    }
+    @Test public void personalizedChoiceAddsTreesAndOtherTypesWithoutRestoringExclusions() throws Exception
+    {
+        Set<TreePatch> trees = EnumSet.noneOf(TreePatch.class);
+        java.util.Set<String> others = new java.util.HashSet<>();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { },
+                (patch, enabled) -> { if (enabled) others.add(patch.id); });
+            FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
+                (patch, enabled) -> { if (enabled) trees.add(patch); }, plants, () -> { }, ignored -> { },
+                false, 50, ignored -> { }, 150, ignored -> { }, false, false, ignored -> { }, () -> { });
+            ArrivalPatchPlanner.Arrival arrival = new ArrivalPatchPlanner.Arrival("test", "Test", 1, 1, "");
+            TravelOpportunity option = TravelOpportunity.arrival("profile", arrival,
+                new java.util.HashSet<>(java.util.Arrays.asList("TREE_VARROCK", "TREE_FALADOR", "CATHERBY_HERB", "CATHERBY_FLOWER")));
+            int added = panel.addTravelPatches(option, id -> !id.equals("TREE_VARROCK") && !id.equals("CATHERBY_HERB"),
+                false, (patch, enabled) -> { if (enabled) trees.add(patch); }, plants);
+            assertEquals(2, added);
+            assertTrue(trees.contains(TreePatch.FALADOR));
+            assertFalse(trees.contains(TreePatch.VARROCK));
+            assertTrue(others.contains("CATHERBY_FLOWER"));
+            assertFalse(others.contains("CATHERBY_HERB"));
         });
     }
     @Test public void setupCanAdjustDistanceChoosePatchesAndFinish() throws Exception
@@ -168,52 +191,42 @@ public class PanelNavigationTest
             assertTrue(find(panel, JButton.class).stream().anyMatch(b -> b.getText().equals("Settings")));
         });
     }
-    @Test public void recommendedPresetRequiresAnExplicitClickAndFairyRingChoice() throws Exception
+    @Test public void setupOpensPersonalizedSuggestionsWithoutChangingChoices() throws Exception
     {
-        java.util.Set<TreePatch> selectedTrees = EnumSet.noneOf(TreePatch.class);
-        java.util.Set<String> selectedOthers = new java.util.HashSet<>();
-        SwingUtilities.invokeAndWait(() -> {
-            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { },
-                (patch, enabled) -> { if (enabled) selectedOthers.add(patch.id); else selectedOthers.remove(patch.id); });
-            FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
-                (patch, enabled) -> { if (enabled) selectedTrees.add(patch); else selectedTrees.remove(patch); },
-                plants, () -> { }, ignored -> { }, true, 50, ignored -> { }, 150, ignored -> { }, false, false, ignored -> { }, () -> { });
-            find(panel, JButton.class).stream().filter(b -> b.getText().equals("2. Choose patches")).findFirst().get().doClick();
-            assertTrue(selectedTrees.isEmpty());
-            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Apply recommended")).findFirst().get().doClick();
-            assertEquals(EnumSet.of(TreePatch.LUMBRIDGE, TreePatch.VARROCK, TreePatch.FALADOR), selectedTrees);
-            assertTrue(selectedOthers.isEmpty());
-            find(panel, JCheckBox.class).stream().filter(b -> b.getText().contains("Canifis mushroom")).findFirst().get().doClick();
-            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Apply recommended")).findFirst().get().doClick();
-            assertEquals(RecommendedPatches.others(true, false, false), selectedOthers);
-            assertTrue(selectedOthers.contains("PORT_PHASMATYS_HERB"));
-            find(panel, JCheckBox.class).stream().filter(b -> b.getText().contains("Explorer's ring")).findFirst().get().doClick();
-            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Apply recommended")).findFirst().get().doClick();
-            assertTrue(selectedOthers.contains("FALADOR_ALLOTMENT_NW"));
-            assertTrue(selectedOthers.contains("FALADOR_FLOWER"));
-            assertFalse(selectedOthers.contains("CATHERBY_HERB"));
-        });
-    }
-    @Test public void travelChoicesAreRestoredAndEditingThemDoesNotApplyPreset() throws Exception
-    {
-        java.util.Map<String, Boolean> saved = new java.util.HashMap<>();
         java.util.Set<String> applied = new java.util.HashSet<>();
         SwingUtilities.invokeAndWait(() -> {
             FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { },
-                (patch, selected) -> { if (selected) applied.add(patch.id); else applied.remove(patch.id); });
+                (patch, selected) -> { if (selected) applied.add(patch.id); });
             FarmersAdvicePanel panel = new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { },
                 (patch, selected) -> { }, plants, () -> { }, ignored -> { }, true, 50, ignored -> { }, 150, ignored -> { },
-                false, false, ignored -> { }, () -> { }, true, false, true, saved::put);
+                false, false, ignored -> { }, () -> { });
             find(panel, JButton.class).stream().filter(b -> b.getText().equals("2. Choose patches")).findFirst().get().doClick();
-            JCheckBox fairy = find(panel, JCheckBox.class).stream().filter(b -> b.getText().contains("Canifis mushroom")).findFirst().get();
-            JCheckBox ring = find(panel, JCheckBox.class).stream().filter(b -> b.getText().contains("Explorer's ring")).findFirst().get();
-            JCheckBox catherby = find(panel, JCheckBox.class).stream().filter(b -> b.getText().contains("Catherby teleport")).findFirst().get();
-            assertTrue(fairy.isSelected()); assertFalse(ring.isSelected()); assertTrue(catherby.isSelected());
-            ring.doClick();
-            assertEquals(Boolean.TRUE, saved.get("explorers"));
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Find patches for my travel")).findFirst().get().doClick();
+            assertTrue(find(panel, JButton.class).stream().anyMatch(b -> b.getText().equals("Find recommended patches")));
             assertTrue(applied.isEmpty());
-            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Apply recommended")).findFirst().get().doClick();
-            assertEquals(RecommendedPatches.others(true, true, true), applied);
+        });
+    }
+    @Test public void setupWalkLimitAndUnlockReviewNavigationWork() throws Exception
+    {
+        java.util.concurrent.atomic.AtomicInteger walk = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, ignored -> { }, true, 50, ignored -> { }, 150, walk::set, false, false, ignored -> { }, () -> { }));
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("2. Choose patches")).findFirst().get().doClick();
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Find patches for my travel")).findFirst().get().doClick();
+            find(ref.get(), JSpinner.class).get(0).setValue(75);
+            assertEquals(75, walk.get());
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Done choosing patches")).findFirst().get().doClick();
+            find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Finish setup")).findFirst().get().doClick();
+            ref.get().travelUnlockChanged();
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            JButton review = find(ref.get(), JButton.class).stream().filter(b -> b.getText().equals("Review travel updates")).findFirst().get();
+            assertTrue(review.isVisible());
+            review.doClick();
+            assertTrue(find(ref.get(), JButton.class).stream().anyMatch(b -> b.getText().equals("Find recommended patches")));
         });
     }
     @Test public void setupShowsCompletionOnlyAfterRealActionsAndWrapsAtAvailableWidth() throws Exception
@@ -228,14 +241,9 @@ public class PanelNavigationTest
             FarmersAdvicePanel panel = ref.get();
             assertEquals(0, find(panel, JLabel.class).stream().filter(l -> "Complete".equals(l.getToolTipText())).count());
             find(panel, JButton.class).stream().filter(b -> b.getText().equals("2. Choose patches")).findFirst().get().doClick();
-            JCheckBox checkbox = find(panel, JCheckBox.class).stream().filter(b -> b.getText().contains("Canifis mushroom")).findFirst().get();
-            Container page = checkbox.getParent();
-            page.setSize(300, 400);
-            page.dispatchEvent(new java.awt.event.ComponentEvent(page, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
-            assertTrue(checkbox.getText().contains("width='256'"));
-            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Apply recommended")).findFirst().get().doClick();
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Find patches for my travel")).findFirst().get().doClick();
+            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Done choosing patches")).findFirst().get().doClick();
             assertTrue(completed.contains("locations"));
-            find(panel, JButton.class).stream().filter(b -> b.getText().equals("Back to setup")).findFirst().get().doClick();
             assertEquals(1, find(panel, JLabel.class).stream().filter(l -> "Complete".equals(l.getToolTipText())).count());
             panel.update(true, true, true, 50, 0, 0, null);
         });

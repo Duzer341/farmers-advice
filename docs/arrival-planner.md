@@ -1,0 +1,26 @@
+# Arrival-based patch recommendations
+
+This is a preview of the agreed setup flow, not a complete travel catalog or a claim of Plugin Hub approval. No live game account is required by the unit tests.
+
+## Inputs and decisions
+
+- The player selects a maximum one-way walk from a teleport arrival to a patch; zero means unlimited. This is separate from the map-tile radius for optional extra run stops.
+- Observed base Magic and the active spellbook supply standard spell candidates. Varrock's Grand Exchange option requires the observed diary flag. Loose basic runes can be marked carried or last seen in the bank. Staff, combination-rune and rune-pouch support remains unknown; the player must check the destination and supplies.
+- Fairy rings CIR, ALQ, CKS, AKR, CKR, DJP, CIQ and ALS are considered when RuneLite's Fairytale II progress varbit meets the same threshold as Shortest Path. Staff or diary access and visiting Kourend remain player checks.
+- An observed eligible cloak or charged necklace adds its destination; bank snapshots can be stale, and a banked item must be collected. Cloak use limits are not verified.
+- Candidate points come from `TreePatch` and `FarmPatch`. Guild tiers are gated at 45, 65, and 85 base Farming. Every candidate within the geometric lower bound gets a separate path query; shared coordinates are grouped. Unknown coordinates and different planes are not assessed. Routes that cannot be verified are counted and examples are named for manual review. Some named farm beds currently share an approximate coordinate. Varrock's tree query uses the nearby walkable tile (3227,3458), because its stored patch target is blocked in the current collision data; interaction range needs live verification.
+- The player reviews results before adding them. Previously explicitly disabled settings are not changed. A review notice appears when supported travel unlocks or relevant level thresholds change; there is no automatic modification of settings. Suggestions expire after 30 minutes or when supported unlocks or rune supplies change. Current patch preferences are installation-wide, not isolated per character; account-specific preferences remain future work. Existing default tree selections are retained for compatibility.
+
+## Important route limitation
+
+Shortest Path's documented `query` accepts a start and target but no per-query settings. A shortest route may use another teleport instead of walking. We require a consistent start, a destination within one tile of the requested patch, a complete path, and a reported transport list. A second teleport or unidentified transport is **unknown**, not a short walk. The known one-tile Farming Guild entrance edges are allowed after the guild-level checks. Because the query cannot ask for walking-only directions, doors and other shortcuts can cause false negatives. Timeout, failed routes, account changes and cancelled queries do not apply patch settings. No unverified route is counted as confirmed.
+
+Reaching a patch does not prove every quest or destination prerequisite. Individual patch access is still a player check. Spell runes, unlimited elemental staves, actual fairy-ring access/starting point, teleport charges, rune pouch, house travel, other rings, lunar spells, many items, region-specific unlocks and alternate spell destinations are not yet exhaustively checked. A fairytale quest flag does not establish the player has a staff or Kourend access. Results depend on the installed Shortest Path version and settings and need a supervised live playtest.
+
+## Reference data
+
+Arrival coordinates and the guild-gate edges were cross-checked against Shortest Path commit [`ede6ea3`](https://github.com/Skretzo/shortest-path/tree/ede6ea3): [spell destinations](https://github.com/Skretzo/shortest-path/blob/ede6ea3/src/main/resources/transports/teleportation_spells.tsv), [item destinations](https://github.com/Skretzo/shortest-path/blob/ede6ea3/src/main/resources/transports/teleportation_items.tsv), [guild gate](https://github.com/Skretzo/shortest-path/blob/ede6ea3/src/main/resources/transports/transports.tsv), and [query protocol](https://github.com/Skretzo/shortest-path/blob/ede6ea3/docs/Cross-plugin-communication.md). The user's actual installed plugin version may differ. RuneLite/Jagex updates may change item IDs, varbits or data.
+
+## Sandbox verification
+
+`./gradlew test --offline --no-daemon` runs unit and headless Swing tests without launching RuneLite. `ArrivalPatchPlannerTest` tests levels, spellbook, Fairy Ring CIR candidates, distance limits, patch categories, wrong starts, unknown second transports and the guild gate with synthetic responses. `PanelNavigationTest` exercises setup, opting in, and retaining disabled patches. Synthetic results are not evidence of in-game distances or live-plugin compatibility. An offline breadth-first search against the Shortest Path collision map reached a tile within two of the Varrock tree target in 37 steps, one tile from the Catherby herb target in 58, and one tile from a guild allotment in 92 from CIR when the documented one-tile guild entrance edge is permitted. These are sandbox map checks, not proof of current account access or live-client behavior.

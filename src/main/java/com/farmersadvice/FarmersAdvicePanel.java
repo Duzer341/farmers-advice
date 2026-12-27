@@ -43,12 +43,15 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel homeDestination = AdviceUi.detail(" ");
     private final JLabel homeMessage = AdviceUi.detail(" ");
     private final JPanel travelRows = AdviceUi.column();
-    private final JLabel personalHeading = AdviceUi.heading("SUGGESTED FARMS");
+    private final JLabel personalHeading = AdviceUi.heading("RECOMMENDED PATCHES");
     private final JPanel runSection = AdviceUi.column();
+    private final JButton travelUpdate = AdviceUi.action("Review travel updates");
     private Consumer<TravelOpportunity> addOpportunity = ignored -> { };
     private final Map<String, JLabel> travelFeedback = new HashMap<>();
     private String travelKey = null;
-    private final JLabel travelScanStatus = AdviceUi.detail("Uses your Shortest Path settings. Scan again when travel changes.");
+    private List<TravelOpportunity> currentTravelOptions = java.util.Collections.emptyList();
+    private final JButton applyTravelSuggestions = AdviceUi.action("Add all suggested patches");
+    private final JLabel travelScanStatus = AdviceUi.detail("Scan again when travel unlocks change.");
     private Runnable travelScan = () -> { };
     private final JPanel runRows = AdviceUi.column();
     private final JLabel packing = AdviceUi.detail(" ");
@@ -77,17 +80,6 @@ final class FarmersAdvicePanel extends PluginPanel
         BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants, Runnable showAdviceRoute, Consumer<WorldPoint> showAlsoRoute,
         boolean firstSetup, int initialNearbyTiles, IntConsumer changeNearby, int initialMaxWalk, IntConsumer changeMaxWalk, boolean locationsDone, boolean travelDone,
         Consumer<String> finishStep, Runnable finishSetup)
-    {
-        this(enabled, route, onChange, otherPlants, showAdviceRoute, showAlsoRoute, firstSetup, initialNearbyTiles,
-            changeNearby, initialMaxWalk, changeMaxWalk, locationsDone, travelDone, finishStep, finishSetup,
-            false, false, false, (key, selected) -> { });
-    }
-
-    FarmersAdvicePanel(Set<TreePatch> enabled, Consumer<Set<TreePatch>> route,
-        BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants, Runnable showAdviceRoute, Consumer<WorldPoint> showAlsoRoute,
-        boolean firstSetup, int initialNearbyTiles, IntConsumer changeNearby, int initialMaxWalk, IntConsumer changeMaxWalk, boolean locationsDone, boolean travelDone,
-        Consumer<String> finishStep, Runnable finishSetup, boolean initialFairy, boolean initialExplorers, boolean initialCatherby,
-        BiConsumer<String, Boolean> saveTravelChoice)
     {
         runRoute = showAlsoRoute;
         nearbyTiles = initialNearbyTiles;
@@ -207,6 +199,8 @@ final class FarmersAdvicePanel extends PluginPanel
         homeRoute.addActionListener(e -> { selectedAlso = null; updateAlsoSelection(); showAdviceRoute.run(); });
         home.add(homeRoute);
         home.add(homeMessage);
+        travelUpdate.setVisible(false);
+        home.add(travelUpdate);
         AdviceUi.gap(home, 10);
         JLabel runHeading = AdviceUi.heading("PLAN YOUR RUN");
         runHeading.setForeground(new Color(221, 171, 93));
@@ -283,62 +277,14 @@ final class FarmersAdvicePanel extends PluginPanel
 
         locationsPage.add(AdviceUi.heading("2. CHOOSE PATCHES"));
         AdviceUi.gap(locationsPage, 8);
-        JLabel recommendedLabel = AdviceUi.heading("RECOMMENDED");
-        recommendedLabel.setForeground(new Color(221, 171, 93));
-        locationsPage.add(recommendedLabel);
-        locationsPage.add(responsiveText(locationsPage, "Tree patches: Lumbridge, Varrock and Falador."));
-        AdviceUi.gap(locationsPage, 5);
-        JCheckBox fairyRings = new JCheckBox();
-        fairyRings.setOpaque(false); fairyRings.setForeground(Color.WHITE);
-        fairyRings.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        wrapCheckbox(locationsPage, fairyRings, "Fairy rings: Canifis mushroom (CKS) and Port Phasmatys farm (ALQ)");
-        fairyRings.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
-        fairyRings.setSelected(initialFairy);
-        fairyRings.addActionListener(e -> saveTravelChoice.accept("fairy", fairyRings.isSelected()));
-        locationsPage.add(fairyRings);
-        JCheckBox explorersRing = new JCheckBox();
-        explorersRing.setOpaque(false); explorersRing.setForeground(Color.WHITE);
-        explorersRing.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        wrapCheckbox(locationsPage, explorersRing, "Explorer's ring 2 or higher: Falador farm");
-        explorersRing.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
-        explorersRing.setSelected(initialExplorers);
-        explorersRing.addActionListener(e -> saveTravelChoice.accept("explorers", explorersRing.isSelected()));
-        locationsPage.add(explorersRing);
-        JCheckBox catherbyTeleport = new JCheckBox();
-        catherbyTeleport.setOpaque(false); catherbyTeleport.setForeground(Color.WHITE);
-        catherbyTeleport.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        wrapCheckbox(locationsPage, catherbyTeleport, "Catherby teleport: Catherby farm");
-        catherbyTeleport.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
-        catherbyTeleport.setSelected(initialCatherby);
-        catherbyTeleport.addActionListener(e -> saveTravelChoice.accept("catherby", catherbyTeleport.isSelected()));
-        locationsPage.add(catherbyTeleport);
-        AdviceUi.gap(locationsPage, 5);
-        locationsPage.add(responsiveText(locationsPage, "Farm sites include herb, flower and both allotment patches. Select only travel you can use; configure it in Shortest Path."));
-        AdviceUi.gap(locationsPage, 5);
-        locationsPage.add(responsiveText(locationsPage, "Revisit when your travel unlocks change. Applying recommended replaces your current patch choices."));
+        locationsPage.add(responsiveText(locationsPage, "Build recommendations using your travel and walking limit, or choose patches yourself."));
         AdviceUi.gap(locationsPage, 8);
-        JButton applyRecommended = AdviceUi.action("Apply recommended");
+        JButton setupTravelSuggestions = AdviceUi.action("Find patches for my travel");
         JButton advanced = AdviceUi.action("Advanced: choose patches");
         JButton locationsBack = AdviceUi.action("Back to setup");
-        JLabel presetStatus = AdviceUi.detail(" ");
-        locationsPage.add(applyRecommended); locationsPage.add(presetStatus);
-        AdviceUi.gap(locationsPage, 6);
-        JButton setupTravelSuggestions = AdviceUi.action("Find farms for my travel");
         locationsPage.add(setupTravelSuggestions);
         AdviceUi.gap(locationsPage, 6);
         locationsPage.add(advanced); AdviceUi.gap(locationsPage, 6); locationsPage.add(locationsBack);
-        applyRecommended.addActionListener(e -> {
-            Set<TreePatch> defaults = EnumSet.of(TreePatch.LUMBRIDGE, TreePatch.VARROCK, TreePatch.FALADOR);
-            boxes.forEach((patch, box) -> {
-                boolean value = defaults.contains(patch);
-                if (box.isSelected() != value) { box.setSelected(value); onChange.accept(patch, value); }
-            });
-            Set<String> others = RecommendedPatches.others(fairyRings.isSelected(), explorersRing.isSelected(), catherbyTeleport.isSelected());
-            otherPlants.applyPreset(others);
-            setStepStatus(setupLocationsCheck, true);
-            finishStep.accept("locations");
-            presetStatus.setText(homeHtml("Saved. Review access in Advanced."));
-        });
 
         distancePage.add(AdviceUi.heading("3. NEARBY DISTANCE"));
         distancePage.add(responsiveText(distancePage, "Maximum map tiles between patches. Walking distance can be longer."));
@@ -351,8 +297,8 @@ final class FarmersAdvicePanel extends PluginPanel
         });
         distancePage.add(distance);
         AdviceUi.gap(distancePage, 8);
-        distancePage.add(AdviceUi.heading("MAX WALK FOR ADVICE"));
-        distancePage.add(responsiveText(distancePage, "Maximum walking tiles in a suggested route. Set 0 for no limit. The limit only applies when Shortest Path reports its route."));
+        distancePage.add(AdviceUi.heading("MAX WALK FROM ARRIVAL"));
+        distancePage.add(responsiveText(distancePage, "Maximum walking tiles from a teleport or fairy ring to a patch. Set 0 for no limit."));
         JSpinner maxWalk = new JSpinner(new SpinnerNumberModel(initialMaxWalk, 0, 1000, 25));
         AdviceUi.fullWidth(maxWalk);
         maxWalk.addChangeListener(e -> changeMaxWalk.accept((Integer) maxWalk.getValue()));
@@ -363,19 +309,29 @@ final class FarmersAdvicePanel extends PluginPanel
         personalHeading.setForeground(new Color(221, 171, 93));
         travelPage.add(personalHeading);
         AdviceUi.gap(travelPage, 6);
-        travelPage.add(responsiveText(travelPage, "Find farms using your Shortest Path travel settings. Review access before adding patches."));
+        travelPage.add(responsiveText(travelPage, "Find patches near your travel arrivals. Review unlocks and supplies before adding."));
+        AdviceUi.gap(travelPage, 5);
+        travelPage.add(AdviceUi.heading("MAX WALK FROM ARRIVAL"));
+        JSpinner travelWalk = new JSpinner(maxWalk.getModel());
+        AdviceUi.fullWidth(travelWalk);
+        travelPage.add(travelWalk);
         AdviceUi.gap(travelPage, 6);
-        JButton scanTravel = AdviceUi.action("Find convenient farms");
+        JButton scanTravel = AdviceUi.action("Find recommended patches");
         scanTravel.addActionListener(e -> travelScan.run());
         travelPage.add(scanTravel);
         travelPage.add(travelScanStatus);
         AdviceUi.gap(travelPage, 8);
         AdviceUi.fullWidth(travelRows);
         travelPage.add(travelRows);
+        applyTravelSuggestions.setVisible(false);
+        applyTravelSuggestions.addActionListener(e -> new java.util.ArrayList<>(currentTravelOptions).forEach(addOpportunity));
+        travelPage.add(applyTravelSuggestions);
         JButton travelBack = AdviceUi.action("Back");
         travelPage.add(travelBack);
+        JButton travelDoneButton = AdviceUi.action("Done choosing patches");
+        travelPage.add(travelDoneButton);
         final boolean[] travelFromSetup = { false };
-        JButton openTravelSuggestions = AdviceUi.action("Suggested farms");
+        JButton openTravelSuggestions = AdviceUi.action("Recommended patches");
         JButton openSetup = AdviceUi.action("Setup & scan status");
         JButton doneChoosing = AdviceUi.action("Save choices and return");
         doneChoosing.setVisible(false);
@@ -388,9 +344,12 @@ final class FarmersAdvicePanel extends PluginPanel
         Runnable showSetup = () -> showPage.accept(setupPage);
         Runnable showSettings = () -> showPage.accept(settingsPage);
         settings.addActionListener(e -> { doneChoosing.setVisible(false); showSettings.run(); });
-        openTravelSuggestions.addActionListener(e -> { travelFromSetup[0] = false; showPage.accept(travelPage); });
+        travelUpdate.addActionListener(e -> { travelUpdate.setVisible(false); travelFromSetup[0] = false; showPage.accept(travelPage); });
+        openTravelSuggestions.addActionListener(e -> { travelUpdate.setVisible(false); travelFromSetup[0] = false; showPage.accept(travelPage); });
         setupTravelSuggestions.addActionListener(e -> { travelFromSetup[0] = true; showPage.accept(travelPage); });
         travelBack.addActionListener(e -> { if (travelFromSetup[0]) showPage.accept(locationsPage); else showSettings.run(); });
+        travelDoneButton.addActionListener(e -> { setStepStatus(setupLocationsCheck, true); finishStep.accept("locations");
+            if (travelFromSetup[0]) showSetup.run(); else showSettings.run(); });
         storageStep.addActionListener(e -> showPage.accept(storagePage));
         locationsStep.addActionListener(e -> showPage.accept(locationsPage));
         distanceStep.addActionListener(e -> showPage.accept(distancePage));
@@ -445,18 +404,6 @@ final class FarmersAdvicePanel extends PluginPanel
         update.run();
         return label;
     }
-    private static void wrapCheckbox(JPanel page, JCheckBox box, String text)
-    {
-        Runnable update = () -> {
-            int width = Math.max(40, page.getWidth() > 0 ? page.getWidth() - 44 : 135);
-            String wrapped = "<html><p width='" + width + "'>" + text + "</p></html>";
-            if (!wrapped.equals(box.getText())) { box.setText(wrapped); box.revalidate(); }
-        };
-        page.addComponentListener(new java.awt.event.ComponentAdapter() {
-            @Override public void componentResized(java.awt.event.ComponentEvent event) { update.run(); }
-        });
-        update.run();
-    }
     private int homeTextWidth()
     {
         return getWidth() > 0 ? Math.max(40, getWidth() - 60) : 140;
@@ -508,6 +455,11 @@ final class FarmersAdvicePanel extends PluginPanel
     void setTravelHandler(Consumer<TravelOpportunity> handler) { addOpportunity = handler; }
     void setTravelScanHandler(Runnable handler) { travelScan = handler; }
     void travelScanStatus(String status) { SwingUtilities.invokeLater(() -> travelScanStatus.setText(homeHtml(status))); }
+    void clearTravelUpdate() { SwingUtilities.invokeLater(() -> travelUpdate.setVisible(false)); }
+    void travelUnlockChanged() { SwingUtilities.invokeLater(() -> {
+        travelScanStatus.setText(homeHtml("Travel or Farming level changed. Scan again to review."));
+        travelUpdate.setVisible(true);
+    }); }
 
     void updateTravel(List<TravelOpportunity> opportunities)
     {
@@ -517,6 +469,8 @@ final class FarmersAdvicePanel extends PluginPanel
             for (TravelOpportunity option : snapshot) key.append(option.profile).append(option.id).append(option.details).append(option.patches).append(option.guildTree);
             if (key.toString().equals(travelKey)) return;
             travelKey = key.toString();
+            currentTravelOptions = snapshot;
+            applyTravelSuggestions.setVisible(!snapshot.isEmpty());
             travelRows.removeAll();
             travelFeedback.clear();
             travelRows.setVisible(!snapshot.isEmpty());
@@ -541,6 +495,16 @@ final class FarmersAdvicePanel extends PluginPanel
         boolean allowGuildTree, BiConsumer<TreePatch, Boolean> onChange, FarmPlannerPanel otherPlants)
     {
         int added = otherPlants.addSuggested(option.patches, allowed);
+        for (TreePatch tree : TreePatch.values())
+        {
+            JCheckBox box = boxes.get(tree);
+            if (option.patches.contains("TREE_" + tree.name()) && box != null && !box.isSelected() && allowed.test("TREE_" + tree.name()))
+            {
+                box.setSelected(true);
+                onChange.accept(tree, true);
+                added++;
+            }
+        }
         JCheckBox guild = boxes.get(TreePatch.GUILD);
         if (option.guildTree && allowGuildTree && !guild.isSelected())
         {

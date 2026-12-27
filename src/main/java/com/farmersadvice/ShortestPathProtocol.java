@@ -22,6 +22,13 @@ final class ShortestPathProtocol
         return new PluginMessage("shortestpath", "query", data);
     }
 
+    static PluginMessage queryFrom(String id, WorldPoint start, Set<WorldPoint> targets)
+    {
+        PluginMessage message = query(id, targets);
+        message.getData().put("start", start);
+        return message;
+    }
+
     static WorldPoint selectedTarget(PluginMessage message, String id, Set<WorldPoint> candidates)
     {
         if (!"shortestpath".equals(message.getNamespace()) || !"result".equals(message.getName())
