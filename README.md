@@ -24,6 +24,10 @@ Enable RuneLite's built-in **Time Tracking** plugin and visit patches to let it 
 
 For supported growing crops on normal worlds, the plugin estimates when a patch may be ready. If the estimate passes during the active session, it can send a RuneLite notification. Disease can delay or prevent completion; stale observations and estimates are not confirmation. Observed mature or harvestable states are shown separately. Some special crops have no estimate, and estimates are disabled on seasonal worlds. Old records already due when loaded do not trigger retroactive notifications. RuneLite notification settings control how alerts appear. Time Tracking must remain enabled to update records.
 
+## Personalized travel research
+
+See [personalized travel research](docs/personalized-travel-research.md) for teleport evidence, account-specific recommendations, routing limitations and a playtest plan.
+
 ## Further work
 
 - Verify the expanded catalog, quantities, XP scores, patch mappings, routes and notification behavior in-game.
