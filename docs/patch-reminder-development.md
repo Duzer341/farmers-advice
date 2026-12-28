@@ -15,3 +15,10 @@ Before connecting reminders to an overlay:
 5. Cover object identification, stale state, inventory, settings, account changes and post-plant transitions with sandbox tests, then verify placement and lifecycle in the live client with the player present.
 
 The local model independently flagged shared destinations and advice changes as issues; its suggestions about specific varbit meanings need verification rather than being treated as game facts.
+
+## Supervised observation: Farming Guild
+
+- The player identified the upper allotment on a north-up screen as the north bed. Both tracked beds initially contained watermelons; after the player harvested only the north bed, the N entry disappeared and the S entry remained harvestable. This verifies the current N/S status labels for this scenario, but does not establish exact world coordinates or scene-object identity.
+- The flower entry disappeared after the player cleared dead limpwurt and reappeared as growing limpwurt after planting, following a short refresh delay.
+- Inspecting the growing, untreated flower patch reported “The soil has not been treated.” After watering, inspection still reported untreated soil and did not explicitly state whether the plant was watered.
+- The player's normal compost action produced “You treat the flower patch with compost.” A later inspection reported “The soil has been treated with compost.” These observed messages are promising evidence for compost state; associating a message with the correct physical patch and avoiding stale observations still require implementation and testing.
