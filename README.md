@@ -40,6 +40,10 @@ We're working toward a beta release. If you find a problem or have an idea, plea
 
 For more detail about the preview and its limitations, see the [development preview notes](docs/development-preview-details.md). Developers can also find offline test instructions in the [testing sandbox guide](docs/testing-sandbox.md).
 
+## Contributors
+
+- [Duzer341](https://github.com/Duzer341) — project owner, ideas, and hands-on playtesting.
+
 ## Credits
 
 Farmer's Advice builds on [RuneLite's example plugin](https://github.com/runelite/example-plugin) and [Time Tracking](https://github.com/runelite/runelite/tree/master/runelite-client/src/main/java/net/runelite/client/plugins/timetracking/farming). Research and data references include [Farming Patch Advisor](https://github.com/Seadeadmeat/farming-patch-advisor), [Farm Run Autopilot](https://github.com/elzerma/farm-run-autopilot), its referenced Farming-Helper data, [Quest Helper](https://github.com/Zoinkwiz/quest-helper), and the [OSRS Wiki](https://oldschool.runescape.wiki/w/Seeds). Routes use [Shortest Path](https://github.com/Skretzo/shortest-path).
