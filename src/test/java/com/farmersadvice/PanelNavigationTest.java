@@ -442,6 +442,32 @@ public class PanelNavigationTest
         });
     }
 
+    @Test public void bankHighlightsRequiredAndOptionalSuppliesSeparately() throws Exception
+    {
+        AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();
+        AtomicReference<Set<Integer>> required = new AtomicReference<>(), suggested = new AtomicReference<>();
+        FarmCrop crop = FarmCropCatalog.all().stream().filter(c -> c.name.equals("Potato seed")).findFirst().get();
+        java.util.Map<Integer, Integer> bank = new java.util.HashMap<>();
+        bank.put(crop.itemId, 10); bank.put(net.runelite.api.gameval.ItemID.DIBBER, 1);
+        bank.put(net.runelite.api.gameval.ItemID.WATERING_CAN_8, 1); bank.put(net.runelite.api.gameval.ItemID.BUCKET_COMPOST, 1);
+        SwingUtilities.invokeAndWait(() -> {
+            FarmPlannerPanel plants = new FarmPlannerPanel(Collections.emptyMap(), ignored -> { }, (patch, enabled) -> { });
+            ref.set(new FarmersAdvicePanel(EnumSet.noneOf(TreePatch.class), ignored -> { }, (patch, enabled) -> { },
+                plants, () -> { }, ignored -> { }, false, 50, ignored -> { }, 150, ignored -> { }, false, false, ignored -> { }, () -> { }));
+            ref.get().setHighlightHandler(required::set); ref.get().setSuggestedHighlightHandler(suggested::set);
+            ref.get().updateRun(TreePatch.FALADOR.point, crop, Collections.emptyList(), bank, Collections.emptyMap(), true);
+            ref.get().setStorageOpen(true);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            find(ref.get(), JCheckBox.class).stream().filter(b -> b.getText().contains("Highlight missing<br>supplies")).findFirst().get().doClick();
+            assertEquals(Collections.singleton(crop.itemId), required.get());
+            assertEquals(Set.of(net.runelite.api.gameval.ItemID.DIBBER, net.runelite.api.gameval.ItemID.WATERING_CAN_8,
+                net.runelite.api.gameval.ItemID.BUCKET_COMPOST), suggested.get());
+            find(ref.get(), JCheckBox.class).stream().filter(b -> b.getText().equals("Suggest tools & compost")).findFirst().get().doClick();
+            assertTrue(suggested.get().isEmpty()); assertEquals(Collections.singleton(crop.itemId), required.get());
+        });
+    }
+
     @Test public void packingShowsItemsInTheVault() throws Exception
     {
         AtomicReference<FarmersAdvicePanel> ref = new AtomicReference<>();

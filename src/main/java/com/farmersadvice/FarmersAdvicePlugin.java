@@ -164,6 +164,9 @@ public class FarmersAdvicePlugin extends Plugin
         flowerReminder.setEnabled(Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "flowerReminder")));
         overlayManager.add(flowerReminder);
         panel.setHighlightHandler(supplyOverlay::setMissing);
+        panel.setSuggestedHighlightHandler(supplyOverlay::setSuggested);
+        panel.setSuggestExtrasPreference(!"false".equalsIgnoreCase(configManager.getConfiguration(CONFIG_GROUP, "suggestExtras")),
+            value -> configManager.setConfiguration(CONFIG_GROUP, "suggestExtras", value));
         overlayManager.add(supplyOverlay);
         panel.setTravelHandler(this::addTravelOpportunity);
         panel.setTravelScanHandler(() -> clientThread.invokeLater(this::scanTravelRoutes));
@@ -202,6 +205,7 @@ public class FarmersAdvicePlugin extends Plugin
         overlayManager.remove(supplyOverlay);
         overlayManager.remove(flowerReminder); flowerReminder.clear();
         supplyOverlay.setMissing(java.util.Collections.emptySet());
+        supplyOverlay.setSuggested(java.util.Collections.emptySet());
         storageOpen = null;
         adviceBankOpen = adviceVaultOpen = nearbyBankFresh = nearbyVaultFresh = false;
         lastTrackedPosition = null; trackedPositionTicks = 0;

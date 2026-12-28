@@ -61,6 +61,10 @@ final class FarmersAdvicePanel extends PluginPanel
     private boolean storageIsOpen;
     private String trackedKey;
     private Consumer<Set<Integer>> highlightHandler = ignored -> { };
+    private Consumer<Set<Integer>> suggestedHighlightHandler = ignored -> { };
+    private final JCheckBox suggestExtras = new JCheckBox("Suggest tools & compost", true);
+    private Consumer<Boolean> suggestExtrasHandler = ignored -> { };
+    private final JLabel highlightLegend = AdviceUi.detail("Orange: planting items · Blue: suggested supplies");
     private final JPanel moreReadyRows = AdviceUi.column();
     private final JButton higherXp = AdviceUi.action("");
     private final JLabel higherXpStatus = AdviceUi.detail(" ");
@@ -223,6 +227,11 @@ final class FarmersAdvicePanel extends PluginPanel
         highlightSupplies.setVisible(false);
         highlightSupplies.addActionListener(e -> updatePacking());
         card.add(highlightSupplies);
+        suggestExtras.setOpaque(false); suggestExtras.setForeground(Color.WHITE);
+        suggestExtras.setToolTipText("Check which tools you need; tool leprechaun storage and some unlocks are not checked.");
+        suggestExtras.addActionListener(e -> { suggestExtrasHandler.accept(suggestExtras.isSelected()); updatePacking(); });
+        suggestExtras.setVisible(false); card.add(suggestExtras);
+        highlightLegend.setVisible(false); card.add(highlightLegend);
 
         AdviceUi.fullWidth(card);
         home.add(card);
@@ -515,7 +524,10 @@ final class FarmersAdvicePanel extends PluginPanel
     }
 
     void setHighlightHandler(Consumer<Set<Integer>> handler) { highlightHandler = handler; }
-    void setStorageOpen(boolean open) { SwingUtilities.invokeLater(() -> { storageIsOpen = open; highlightSupplies.setVisible(open && runPrimary != null); }); }
+    void setSuggestedHighlightHandler(Consumer<Set<Integer>> handler) { suggestedHighlightHandler = handler; }
+    void setSuggestExtrasPreference(boolean selected, Consumer<Boolean> handler)
+    { suggestExtras.setSelected(selected); suggestExtrasHandler = handler; }
+    void setStorageOpen(boolean open) { SwingUtilities.invokeLater(() -> { storageIsOpen = open; updatePacking(); }); }
     void setTravelHandler(Consumer<TravelOpportunity> handler) { addOpportunity = handler; }
     void setTravelScanHandler(Runnable handler) { travelScan = handler; }
     void travelScanStatus(String status) { SwingUtilities.invokeLater(() -> travelScanStatus.setText(homeHtml(status))); }
@@ -862,7 +874,9 @@ final class FarmersAdvicePanel extends PluginPanel
     }
     private void updatePacking()
     {
-        if (runPrimary == null) { packing.setText(homeHtml(" ")); packing.setVisible(false); highlightSupplies.setVisible(false); highlightHandler.accept(java.util.Collections.emptySet()); return; }
+        if (runPrimary == null) { packing.setText(homeHtml(" ")); packing.setVisible(false); highlightSupplies.setVisible(false);
+            suggestExtras.setVisible(false); highlightLegend.setVisible(false);
+            highlightHandler.accept(java.util.Collections.emptySet()); suggestedHighlightHandler.accept(java.util.Collections.emptySet()); return; }
         Map<Integer, Integer> amounts = new LinkedHashMap<>();
         Map<Integer, String> names = new HashMap<>();
         amounts.put(runPrimary.itemId, runPrimary.quantity); names.put(runPrimary.itemId, runPrimary.name);
@@ -890,10 +904,26 @@ final class FarmersAdvicePanel extends PluginPanel
                 else text.append(" · check storage");
             }
         }
+        Set<FarmType> cropTypes = new HashSet<>(); cropTypes.add(runPrimary.type);
+        for (RunOption option : runOptions) if (runSelected.contains(option.id)) cropTypes.add(option.crop.type);
+        List<SuggestedSupplies.Suggestion> suggestions = suggestExtras.isSelected()
+            ? SuggestedSupplies.find(cropTypes, runBank, runInventory) : java.util.Collections.emptyList();
+        Set<Integer> suggestedItems = new HashSet<>();
+        if (!suggestions.isEmpty()) {
+            text.append("<br><br><font color='#75c4ff'><b>Also consider from bank:</b> ");
+            for (int i = 0; i < suggestions.size(); i++) {
+                if (i > 0) text.append(", ");
+                text.append(suggestions.get(i).label); suggestedItems.add(suggestions.get(i).id);
+            }
+            text.append("</font><br>Check tools and unlocks; leprechaun storage not checked.");
+        }
         packing.setText(homeHtml(text.toString()));
         packing.setVisible(true);
         highlightSupplies.setVisible(storageIsOpen);
-        highlightHandler.accept(highlightSupplies.isSelected() ? missingItems : java.util.Collections.emptySet());
+        suggestExtras.setVisible(storageIsOpen);
+        highlightLegend.setVisible(storageIsOpen && highlightSupplies.isSelected() && suggestExtras.isSelected());
+        highlightHandler.accept(highlightSupplies.isSelected() && storageIsOpen ? missingItems : java.util.Collections.emptySet());
+        suggestedHighlightHandler.accept(highlightSupplies.isSelected() && storageIsOpen ? suggestedItems : java.util.Collections.emptySet());
     }
     void updateVaultStatus(boolean scanned) { SwingUtilities.invokeLater(() ->
         setScanStatus(setupVaultStatus, "Seed vault", scanned, "open to scan")); }

@@ -8,7 +8,7 @@ Not sure what to plant next? Farmer's Advice is a RuneLite plugin that helps you
 
 - **Choose what to plant:** See suggestions based on your Farming level and supported seeds or saplings in your inventory, bank, and seed vault.
 - **Find useful patches:** Pick the patches you want to use, or review suggested patches based on supported travel options and the distance you're willing to walk.
-- **Plan ahead:** Select extra stops and see a supplies list before you leave. When your bank or seed vault is open, use **Highlight missing supplies** to help find matching visible items.
+- **Plan ahead:** Select extra stops and see a supplies list before you leave. When your bank or seed vault is open, use **Highlight missing supplies** to help find matching visible items. Orange highlights show missing planting items; blue highlights suggest useful bank supplies when enabled.
 - **Get directions:** Send a selected patch to the separate Shortest Path plugin to show a route.
 - **Check your crops:** With RuneLite Time Tracking enabled, see last-observed patch states and estimated growth times in **Current patches**. Supported crops can also produce a notification when their estimated growth time passes while you are playing.
 
