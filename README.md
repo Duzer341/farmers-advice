@@ -14,11 +14,11 @@ Not sure what to plant next? Farmer's Advice is a RuneLite plugin that helps you
 
 ## Getting started
 
-First, set up the development version using the instructions in the [preview notes](docs/development-preview-details.md#development-and-credits). Farmer’s Advice is not in the Plugin Hub yet; Shortest Path is. Then:
+First, set up the development version using the instructions in the [preview notes](docs/development-preview-details.md#development-and-credits). Farmer’s Advice is not in the Plugin Hub yet. Then:
 
 1. Enable RuneLite's built-in **Time Tracking** plugin and install and enable **Shortest Path** from the Plugin Hub.
 2. Open Farmer's Advice from the RuneLite sidebar and follow the setup steps.
-3. Open your bank and, if you use it, your seed vault so the plugin can see what's stored there. You can reopen either to refresh its scan.
+3. Open your bank and, if you use it your seed vault so the plugin can see what's stored there. You can reopen either to refresh its scan.
 4. Choose your patches yourself, or use the travel-based suggestions and review which ones to add. You can change your choices later in Settings.
 5. Check the advice on the main screen, gather your supplies, and select **Show route** when you're ready to travel.
 
