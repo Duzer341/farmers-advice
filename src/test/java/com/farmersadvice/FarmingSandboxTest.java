@@ -51,6 +51,56 @@ public class FarmingSandboxTest
         }
     }
 
+    @Test public void openBankSuggestsBestNearbyStoredSeedsAndRevertsAfterClosing() throws Exception
+    {
+        try (FarmingSandbox game = new FarmingSandbox()) {
+            FarmPatch patch = FarmPatch.all().stream().filter(p -> p.id.equals("FARMING_GUILD_ALLOTMENT_N")).findFirst().get();
+            game.choices.put("other_" + patch.id, "true");
+            game.position(patch.point); game.state(patch.trackingKey(), 3);
+            game.start();
+            game.container(InventoryID.INV, new Item(ItemID.POTATO_SEED, 3));
+            when(game.bank.isHidden()).thenReturn(false);
+            game.container(InventoryID.BANK, new Item(ItemID.WATERMELON_SEED, 6),
+                new Item(ItemID.PLANTPOT_MAPLE_SAPLING, 1));
+            game.tick(1);
+            PluginMessage request = game.last("query", "farmers-advice-preview-");
+            assertTrue(((java.util.Collection<?>) request.getData().get("target")).contains(patch.point));
+            game.respond(request, patch.point);
+            assertTrue(game.label("homeCrop").contains("Watermelon seed"));
+            assertTrue(game.text("Get Watermelon seed from bank"));
+            when(game.bank.isHidden()).thenReturn(true);
+            game.tick(1);
+            request = game.last("query", "farmers-advice-preview-");
+            game.respond(request, patch.point);
+            assertTrue(game.label("homeCrop").contains("Potato seed"));
+            // Reopening must scan the current contents, not reuse an old watermelon snapshot.
+            net.runelite.api.ItemContainer nowEmpty = mock(net.runelite.api.ItemContainer.class);
+            when(nowEmpty.getItems()).thenReturn(new Item[0]);
+            game.containers.put(InventoryID.BANK, nowEmpty);
+            when(game.bank.isHidden()).thenReturn(false);
+            game.tick(1);
+            assertTrue(game.label("homeCrop").contains("Potato seed"));
+        }
+    }
+
+    @Test public void openVaultSuggestsNearbyVaultSeedsWithoutUsingClosedBank() throws Exception
+    {
+        try (FarmingSandbox game = new FarmingSandbox()) {
+            FarmPatch patch = FarmPatch.all().stream().filter(p -> p.id.equals("FARMING_GUILD_ALLOTMENT_N")).findFirst().get();
+            game.choices.put("other_" + patch.id, "true");
+            game.position(patch.point); game.state(patch.trackingKey(), 3);
+            game.start(); game.container(InventoryID.INV);
+            game.container(InventoryID.BANK, new Item(ItemID.WATERMELON_SEED, 3));
+            when(game.vault.isHidden()).thenReturn(false);
+            game.container(InventoryID.SEED_VAULT, new Item(ItemID.POTATO_SEED, 3));
+            game.tick(1);
+            PluginMessage request = game.last("query", "farmers-advice-preview-");
+            game.respond(request, patch.point);
+            assertTrue(game.label("homeCrop").contains("Potato seed"));
+            assertTrue(game.text("Get Potato seed from seed vault"));
+        }
+    }
+
     @Test public void changingPreferenceRecalculatesTheMainAdvice() throws Exception
     {
         try (FarmingSandbox game = new FarmingSandbox()) {

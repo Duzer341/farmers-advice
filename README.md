@@ -26,7 +26,7 @@ Visit your patches with Time Tracking enabled so their states can be recorded. A
 
 ## How the advice works
 
-Farmer's Advice considers supported crops you have and the patches you've chosen. By default, it can put a nearby empty or weedy patch first when you already have the supplies in your inventory. Other possibilities can appear under **Also to consider**. If you'd rather prioritize the estimated XP of a crop, turn off **Prefer nearby patches** in Settings.
+Farmer's Advice considers supported crops you have and the patches you've chosen. By default, it can put a nearby empty or weedy patch first when you have the supplies in your inventory. While your bank or seed vault is open, it can also suggest supplies available there and tell you what to withdraw. Other possibilities can appear under **Also to consider**. If you'd rather prioritize the estimated XP of a crop, turn off **Prefer nearby patches** in Settings.
 
 XP values are estimates for comparing crops, not a promise of the fastest XP per hour. Growth estimates can also be affected by disease and may be out of date. A patch's displayed state is based on the last time it was observed, so check it when you arrive.
 

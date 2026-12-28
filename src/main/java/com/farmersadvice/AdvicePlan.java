@@ -19,7 +19,7 @@ final class AdvicePlan
         this.destinations = destinations;
     }
 
-    /** Prefer the nearest enabled patch last observed empty or weedy, with enough carried supplies. */
+    /** Prefer the nearest enabled patch last observed empty or weedy, with enough available supplies. */
     static AdvicePlan nearby(int level, Map<Integer, Integer> inventory, WorldPoint player, int limit,
         Set<TreePatch> trees, Set<String> enabled, Map<TreePatch, TreePatchStatus> treeStates,
         Map<String, FarmObservation> states, List<FarmPatch> patches)

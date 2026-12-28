@@ -57,6 +57,7 @@ public class FarmersAdvicePlugin extends Plugin
     // Wall clock is replaceable by the offline scenario tests.
     private java.time.Clock clock = java.time.Clock.systemUTC();
     private Boolean storageOpen;
+    private boolean adviceBankOpen, adviceVaultOpen, nearbyBankFresh, nearbyVaultFresh;
     private static final String CONFIG_GROUP = "farmersadvice";
     private String travelRouteQuery;
     private String travelRouteProfile;
@@ -194,6 +195,7 @@ public class FarmersAdvicePlugin extends Plugin
         overlayManager.remove(supplyOverlay);
         supplyOverlay.setMissing(java.util.Collections.emptySet());
         storageOpen = null;
+        adviceBankOpen = adviceVaultOpen = nearbyBankFresh = nearbyVaultFresh = false;
         lastTrackedPosition = null; trackedPositionTicks = 0;
         bank.clear();
         inventory.clear();
@@ -231,6 +233,7 @@ public class FarmersAdvicePlugin extends Plugin
             cancelAdvice();
             if (panel != null) { panel.routeStatus("Log in and request a route."); panel.clearTravelUpdate(); panel.updateTrackedPatches(java.util.Collections.emptyList()); panel.setStorageOpen(false); }
             storageOpen = null;
+            adviceBankOpen = adviceVaultOpen = nearbyBankFresh = nearbyVaultFresh = false;
             lastTrackedPosition = null; trackedPositionTicks = 0;
             refreshPanel();
             patchProfile = null;
@@ -272,7 +275,14 @@ public class FarmersAdvicePlugin extends Plugin
         if (client.getGameState() != GameState.LOGGED_IN) return;
         Widget bankUi = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
         Widget vaultUi = client.getWidget(InterfaceID.SeedVault.UNIVERSE);
-        boolean open = (bankUi != null && !bankUi.isHidden()) || (vaultUi != null && !vaultUi.isHidden());
+        boolean bankOpen = bankUi != null && !bankUi.isHidden();
+        boolean vaultVisible = vaultUi != null && !vaultUi.isHidden();
+        boolean storageChanged = bankOpen != adviceBankOpen || vaultVisible != adviceVaultOpen;
+        adviceBankOpen = bankOpen;
+        adviceVaultOpen = vaultVisible;
+        if (!bankOpen) nearbyBankFresh = false;
+        if (!vaultVisible) nearbyVaultFresh = false;
+        boolean open = bankOpen || vaultVisible;
         if (!java.util.Objects.equals(storageOpen, open)) { storageOpen = open; if (panel != null) panel.setStorageOpen(open); }
         boolean vaultOpen = isVaultOpen();
         if (vaultOpen && (!vaultWasOpen || !vaultSeen)) {
@@ -288,7 +298,7 @@ public class FarmersAdvicePlugin extends Plugin
         if (!profileReady && before != null) refreshTravel();
         // A bank event may have arrived before the profile was available, including
         // when a later inventory event resolves the profile before this tick.
-        if (profileReady && !bankSeen && bankUi != null && !bankUi.isHidden())
+        if (profileReady && bankOpen && !nearbyBankFresh)
         {
             ItemContainer openBank = client.getItemContainer(InventoryID.BANK);
             if (openBank != null) scanBank(openBank);
@@ -303,6 +313,7 @@ public class FarmersAdvicePlugin extends Plugin
             ItemContainer carried = client.getItemContainer(InventoryID.INV);
             if (carried != null) scanInventory(carried);
         }
+        if (storageChanged && panel != null) refreshAdvice();
         if (++trackedPositionTicks >= 5) {
             trackedPositionTicks = 0;
             WorldPoint position = client.getLocalPlayer() == null ? null : client.getLocalPlayer().getWorldLocation();
@@ -704,6 +715,7 @@ public class FarmersAdvicePlugin extends Plugin
     {
         bank.clear(); inventory.clear(); vault.clear();
         bankSeen = false; inventorySeen = false; vaultSeen = false; vaultWasOpen = false;
+        nearbyBankFresh = nearbyVaultFresh = false;
         patchStates.clear(); farmStates.clear(); alertedPatches.clear(); alertedFarmPatches.clear(); patchProfile = null;
         cancelPendingRoute(); cancelAlsoClear(); activeAlso = null; activeAlsoTarget = null;
         cancelAdvice(); higherXpPlan = null; cancelTravelRoutes();
@@ -897,7 +909,9 @@ public class FarmersAdvicePlugin extends Plugin
         Map<Integer, Integer> snapshot = BankScanner.scan(container.getItems(),
             id -> itemManager.getItemComposition(id).getPlaceholderTemplateId() != -1,
             itemManager::canonicalize);
-        if (vaultSeen && vault.equals(snapshot)) return;
+        boolean becameFresh = !nearbyVaultFresh && isVaultOpen();
+        nearbyVaultFresh = isVaultOpen();
+        if (vaultSeen && vault.equals(snapshot)) { if (becameFresh) refreshPanel(); return; }
         vault.clear(); vault.putAll(snapshot); vaultSeen = true;
         refreshPanel();
     }
@@ -910,6 +924,8 @@ public class FarmersAdvicePlugin extends Plugin
             id -> itemManager.getItemComposition(id).getPlaceholderTemplateId() != -1,
             itemManager::canonicalize));
         bankSeen = true;
+        Widget bankUi = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
+        nearbyBankFresh = bankUi != null && !bankUi.isHidden();
         recordTravel(container, travelBank, true);
         refreshPanel();
     }
@@ -973,7 +989,13 @@ public class FarmersAdvicePlugin extends Plugin
             panel.updateHome("Location unavailable", "Waiting for your location to refresh advice.", "", "", false);
             return;
         }
-        AdvicePlan near = preferNearby() && inventorySeen ? AdvicePlan.nearby(level, inventory, player, nearbyTiles(),
+        Widget bankUi = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
+        boolean bankOpen = bankUi != null && !bankUi.isHidden();
+        boolean vaultOpen = isVaultOpen();
+        Map<Integer, Integer> nearbySupplies = Holdings.combined(
+            bankOpen && bankSeen && nearbyBankFresh ? bank : java.util.Collections.emptyMap(), inventory,
+            vaultOpen && vaultSeen && nearbyVaultFresh ? vault : java.util.Collections.emptyMap());
+        AdvicePlan near = preferNearby() ? AdvicePlan.nearby(level, nearbySupplies, player, nearbyTiles(),
             trees, other, patchStates, farmStates, allFarmPatches) : null;
         AdvicePlan next = near != null ? near : highest;
         nearbyAdvice = near != null;
