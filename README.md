@@ -1,50 +1,47 @@
 # Farmer's Advice
 
-An early development preview of a RuneLite farming plugin. It has not been submitted to the Plugin Hub. The expanded categories need in-game testing before their recommendations, locations and timers can be relied on.
+Not sure what to plant next? Farmer's Advice is a RuneLite plugin that helps you make use of the seeds and saplings you have, find farming patches, and keep track of your crops.
 
-## Recommendations
+> **Development preview:** Farmer's Advice is still being tested and is not yet available in the official RuneLite Plugin Hub. Some crops, locations, travel options, and timers need more testing.
 
-On first launch, setup offers storage, patch choices, and distance settings. In **Choose patches → Find patches for my travel**, set the maximum one-way walking distance from a travel arrival, scan, and review the proposed patches. You may add all or individual groups; explicitly disabled patches stay disabled. You can instead choose individual patches manually. Setup completion is optional; patch choices persist, while bank and seed-vault snapshots are session-only.
+## What it can help with
 
-Open your bank while logged in and open Farmer's Advice in the RuneLite sidebar. The main screen suggests an eligible supported seed or sapling from your inventory and the last bank scan, and asks Shortest Path to identify a reachable enabled patch. Click **Show route** to draw the route. Open **Settings** to select patch types and enable accessible locations. The suggestion considers your base Farming level and whether you have enough for one patch. Categories include herbs, allotments, flowers, fruit trees, hardwood trees, hops, bushes and several specialist patches. The catalog is a preview and may not include every game item or special planting rule.
+- **Choose what to plant:** See suggestions based on your Farming level and supported seeds or saplings in your inventory, bank, and seed vault.
+- **Find useful patches:** Pick the patches you want to use, or review suggested patches based on supported travel options and the distance you're willing to walk.
+- **Plan ahead:** Select extra stops and see a supplies list before you leave. When your bank or seed vault is open, use **Highlight missing supplies** to help find matching visible items.
+- **Get directions:** Send a selected patch to the separate Shortest Path plugin to show a route.
+- **Check your crops:** With RuneLite Time Tracking enabled, see last-observed patch states and estimated growth times in **Current patches**. Supported crops can also produce a notification when their estimated growth time passes while you are playing.
 
-The main recommendation ranks eligible items by the catalog's XP score. The scores are approximate comparisons across crop types, not a guaranteed optimal farming plan. The XP score compares a healthy planting, relevant health-check XP and, where yields vary, generally one harvested item. Fruit tree scores include six fruits. Actual yields, bonuses, regrowth, disease, travel and time can change which choice is best; this is not an XP-per-hour calculation. Bank data is session-only and can become stale; the inventory is updated as items move. The panel shows the amounts in each location and indicates when the bank has not been scanned. Noted inventory items are not treated as ready to plant. Opening the seed vault scans its item container separately; quantities and instructions identify the vault as a source. An unopened or invalidated vault is unknown, not empty. This support needs in-game verification. Tree seeds must first be grown into saplings; preparation advice is planned.
+## Getting started
 
-The main card shows the full packing list for selected stops. When the bank or seed vault is open, **Highlight missing supplies** attempts to outline matching visible items; it does not withdraw items. The seed vault and bank snapshots can become stale. When inventory changes with one storage open, the other snapshot is discarded as a conservative precaution against double-counting transfers; reopen it to refresh. Highlights depend on currently visible items and still need live verification in both interfaces.
+First, set up the development version using the instructions in the [preview notes](docs/development-preview-details.md#development-and-credits). Farmer’s Advice is not in the Plugin Hub yet; Shortest Path is. Then:
 
-The **Plan your run** section offers nearby (within your selected map-tile distance) or all enabled extra patches. Tick the patches to include in the packing list; the list totals the recommended items, inventory and last bank scan, and flags shortages. Route buttons request individual routes; they do not optimize or automatically advance an itinerary. Nearby is geometric proximity, not a walking-distance guarantee. The current preview automatically chooses the highest catalog XP crop for each patch; manual crop selection is not yet available. Patches with unknown status are marked and need checking.
+1. Enable RuneLite's built-in **Time Tracking** plugin and install and enable **Shortest Path** from the Plugin Hub.
+2. Open Farmer's Advice from the RuneLite sidebar and follow the setup steps.
+3. Open your bank and, if you use it, your seed vault so the plugin can see what's stored there. You can reopen either to refresh its scan.
+4. Choose your patches yourself, or use the travel-based suggestions and review which ones to add. You can change your choices later in Settings.
+5. Check the advice on the main screen, gather your supplies, and select **Show route** when you're ready to travel.
 
+Visit your patches with Time Tracking enabled so their states can be recorded. A patch may show as unknown until it has been observed.
 
-In **Settings → Recommended patches** (also available from setup), the preview checks individual supported patches against known travel arrival points and your selected walking limit. Initial coverage includes standard Varrock, Lumbridge, Falador and Camelot spell destinations when your level and current spellbook qualify, eight fairy-ring destinations including CIR when the relevant quest progress is observed, and the Ardougne farm cloak and charged skills necklace when the relevant item was observed. Some alternate destinations, fairy rings, items and unlocks are not yet covered. A banked item still needs withdrawing; loose basic runes are checked in inventory and the last bank scan, while staffs and rune pouches remain uncertain; fairy rings can require a staff, diary and destination access. These checks are leads to review, not proof that travel is immediately usable.
+## How the advice works
 
-The scan sends walking queries from each arrival to each eligible nearby patch using Shortest Path. It verifies the returned start, endpoint and path and counts walking tiles. A returned second teleport or an unrecognized transport is treated as unknown, not as a short walk; the identified one-tile Farming Guild gate is allowed. Unsupported coordinates, other planes and ambiguous access require manual review. Shortest Path's query interface cannot force walking-only routes, so a genuinely convenient patch may remain unverified when a faster teleport or a door is chosen instead. Adding results requires a click and does not override explicit exclusions. Patch settings currently apply to the installation, not individual characters; existing default tree choices remain in place. A character's level, spellbook, fairy-ring progress or observed supported travel items changing prompts a review; the scan does not automatically alter patch settings. This is a preview, not a complete travel database or end-to-end farming-run optimizer.
+Farmer's Advice considers supported crops you have and the patches you've chosen. By default, it can put a nearby empty or weedy patch first when you already have the supplies in your inventory. Other possibilities can appear under **Also to consider**. If you'd rather prioritize the estimated XP of a crop, turn off **Prefer nearby patches** in Settings.
 
-Install and enable the separate **Shortest Path** plugin from the RuneLite Plugin Hub. Choose locations you can access, then request a route to the closest enabled patch in the chosen category. Shortest Path compares travel costs using its own transport and teleport settings, so the result may not be the geographically nearest patch. Other-plant locations start disabled; enable only those you can access. Some locations route to a farm area shared by multiple patches rather than a particular bed. Prifddinas allotment and flower routing remains unavailable until their coordinates are verified.
+XP values are estimates for comparing crops, not a promise of the fastest XP per hour. Growth estimates can also be affected by disease and may be out of date. A patch's displayed state is based on the last time it was observed, so check it when you arrive.
 
-The regular tree locations retain their existing defaults. Auburnvale and the Farming Guild start disabled due to their access requirements. Choices persist in RuneLite configuration. The main planting recommendation and regular tree routing skip patches last observed occupied, including mature, checked, dead and diseased crops. Unknown, empty and weedy patches remain candidates. Harvestable or mature patches can appear separately under “Also to consider”. Observations may be stale. Routing for other categories does not yet filter by patch status, and routing does not automatically account for quest or other unlocks. After changing a choice, request a new route; the previous line stays until replaced or cleared through Shortest Path. Locations beyond regular trees have not yet been verified in-game. No client input or game action is automated.
+Travel suggestions cover only some teleports, fairy rings, and other methods. Check that you have access and any required items before setting out. Patch choices currently apply to the RuneLite installation rather than separately to each character.
 
-## Patch observations and notifications
+The plugin offers advice and routes; **you remain in control**. It does not withdraw items or perform farming actions for you. Tree seeds must still be prepared as saplings before planting.
 
-Enable RuneLite's built-in **Time Tracking** plugin and visit patches to let it record their state. Farmer's Advice reads its per-character records and displays the last observed state and age. A patch is unknown until observed. The new categories use RuneLite's farming-state decoder; their display and location mappings still need playtesting.
+## Help us improve
 
-**Current patches** groups ready-to-check enabled patches separately from other last-observed crops, including estimates where available. Click a patch entry to request its route when routing is available. Enabled ready or potentially ready patches appear individually under **Also to consider**. A dead crop at an enabled patch within the configured nearby map-tile radius also appears there with a reminder to check and clear it. Nearby dead patches come first; distances are geometric, not walking routes, and old observations can be stale. The route button requests an individual route, not an optimized itinerary. Older observations can be stale.
+We're working toward a beta release. If you find a problem or have an idea, please [open an issue](https://github.com/Duzer341/farmers-advice/issues) and tell us what you were doing, what you expected, and what happened. Screenshots can help too.
 
-For supported growing crops on normal worlds, the plugin estimates when a patch may be ready. If the estimate passes during the active session, it can send a RuneLite notification. Disease can delay or prevent completion; stale observations and estimates are not confirmation. Observed mature or harvestable states are shown separately. Some special crops have no estimate, and estimates are disabled on seasonal worlds. Old records already due when loaded do not trigger retroactive notifications. RuneLite notification settings control how alerts appear. Time Tracking must remain enabled to update records.
+For more detail about the preview and its limitations, see the [development preview notes](docs/development-preview-details.md). Developers can also find offline test instructions in the [testing sandbox guide](docs/testing-sandbox.md).
 
-## Personalized travel research
+## Credits
 
-See [personalized travel research](docs/personalized-travel-research.md) for teleport evidence, account-specific recommendations, routing limitations and a playtest plan.
+Farmer's Advice builds on [RuneLite's example plugin](https://github.com/runelite/example-plugin) and [Time Tracking](https://github.com/runelite/runelite/tree/master/runelite-client/src/main/java/net/runelite/client/plugins/timetracking/farming). Research and data references include [Farming Patch Advisor](https://github.com/Seadeadmeat/farming-patch-advisor), [Farm Run Autopilot](https://github.com/elzerma/farm-run-autopilot), its referenced Farming-Helper data, [Quest Helper](https://github.com/Zoinkwiz/quest-helper), and the [OSRS Wiki](https://oldschool.runescape.wiki/w/Seeds). Routes use [Shortest Path](https://github.com/Skretzo/shortest-path).
 
-## Further work
-
-- Verify the expanded catalog, quantities, XP scores, patch mappings, routes and notification behavior in-game.
-- Verify seed-vault container events, quantities, account switching, transfers, and highlighting in-game. Add snapshot timestamps and seed-vault access or collection routing.
-- Support more crops and storage, including advising when it is useful to prepare tree seeds as saplings and choosing a different crop for a selected patch.
-- Add access and unlock checks, status-aware routing, and routing to a specific selected or completed patch.
-- Test account switching, bank freshness, disease, game updates and the interface before Hub submission.
-
-## Development and credits
-
-Use a Java 11 or 17 JDK, then run `./gradlew test` and `./gradlew run`. For offline event scenarios and sidebar previews, see the [testing sandbox](docs/testing-sandbox.md). For Jagex accounts see [RuneLite's login guide](https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts). The development client needs manual in-game testing.
-
-The build is based on [RuneLite's example plugin](https://github.com/runelite/example-plugin). The farming decoder is adapted from [RuneLite Time Tracking](https://github.com/runelite/runelite/tree/master/runelite-client/src/main/java/net/runelite/client/plugins/timetracking/farming). Crop catalog and location references include [Farming Patch Advisor](https://github.com/Seadeadmeat/farming-patch-advisor), [Farm Run Autopilot](https://github.com/elzerma/farm-run-autopilot), its referenced Farming-Helper data, and the [OSRS Wiki](https://oldschool.runescape.wiki/w/Seeds). Regular tree coordinates were checked against [Quest Helper](https://github.com/Zoinkwiz/quest-helper/blob/master/src/main/java/com/questhelper/helpers/mischelpers/farmruns/TreeRun.java). Routing uses the [Shortest Path message API](https://github.com/Skretzo/shortest-path/blob/master/docs/Cross-plugin-communication.md). See `THIRD_PARTY_NOTICES.txt` for license notices.
+See [third-party notices](THIRD_PARTY_NOTICES.txt) for license information.
