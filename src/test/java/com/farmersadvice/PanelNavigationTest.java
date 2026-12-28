@@ -31,7 +31,7 @@ public class PanelNavigationTest
             JComboBox selector = selectors.get(0);
             assertEquals(FarmType.TREE, selector.getSelectedItem());
             selector.setSelectedItem(FarmType.HERB);
-            JCheckBox first = find(panel, JCheckBox.class).stream().filter(b -> !b.getText().contains("Prefer nearby")).findFirst().get();
+            JCheckBox first = find(plants, JCheckBox.class).stream().findFirst().get();
             String location = first.getText();
             first.doClick();
             find(panel, JButton.class).stream().filter(b -> b.getText().equals("Route to closest patch")).findFirst().get().doClick();

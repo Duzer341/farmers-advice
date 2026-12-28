@@ -1,6 +1,8 @@
 # Patch reminder development
 
-This feature is not yet connected to the sidebar or game overlay. The standalone `PatchCareReminder` decisions and tests are scaffolding, not a player-facing feature.
+An experimental opt-in overlay is available on this branch for the Farming Guild flower patch only. Enable **Flower patch icons (test)** in Settings, then right-click and inspect that patch to select its physical tile. The overlay is temporary and session-only. It is not part of the submitted Hub version and needs supervised in-game testing.
+
+The overlay uses inspection and confirmed action messages only when tied to a recent player action on the selected tile. Unknown care state is not presented as a confirmed need. It draws only items in inventory, and stops showing the reminder after two minutes or when you move away. Current limitations: no paired-bed support, no other patch types, no configurable compost preference, no tool-leprechaun supply detection, limited can variants, and no guarantee the seed icon appears for every empty-patch inspection. Water state is unknown when inspecting an existing crop; the prototype may offer water after it observes a planting, but does not infer watering success merely from a click.
 
 The existing route destination is not always a patch location: the Farming Guild north and south allotments share the same `WorldPoint`, as do paired allotments at several other sites. A route result cannot identify which bed was selected. Placing an icon at that point would imply a precision the data does not provide.
 

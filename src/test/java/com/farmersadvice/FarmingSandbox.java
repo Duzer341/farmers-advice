@@ -101,6 +101,7 @@ final class FarmingSandbox implements AutoCloseable
         inject("itemManager", items); inject("configManager", config); inject("executor", scheduler);
         inject("notifier", notifier); inject("toolbar", mock(ClientToolbar.class));
         inject("overlayManager", mock(OverlayManager.class)); inject("supplyOverlay", new SupplyHighlightOverlay(items));
+        inject("flowerReminder", new FlowerPatchReminder(client, items));
         inject("clock", clock);
         choices.put("setupCompleted", "true");
         bus.register(plugin);

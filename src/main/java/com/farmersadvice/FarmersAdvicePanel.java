@@ -66,6 +66,8 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel higherXpStatus = AdviceUi.detail(" ");
     private final JCheckBox preferNearby = new JCheckBox("Prefer nearby patches");
     private Consumer<Boolean> preferenceHandler = ignored -> { };
+    private final JCheckBox patchReminder = new JCheckBox("Flower patch icons (test)");
+    private Consumer<Boolean> patchReminderHandler = ignored -> { };
     private Runnable higherXpRoute = () -> { };
     private final JPanel alsoCard = AdviceUi.card();
     private final JLabel readyRouteStatus = AdviceUi.detail(" ");
@@ -389,7 +391,10 @@ final class FarmersAdvicePanel extends PluginPanel
         preferNearby.setToolTipText("Prioritize empty nearby patches when you carry enough planting supplies.");
         preferNearby.setSelected(true); preferNearby.setOpaque(false); preferNearby.setForeground(Color.WHITE);
         preferNearby.addActionListener(e -> preferenceHandler.accept(preferNearby.isSelected()));
-        settingsPage.add(back); settingsPage.add(preferNearby); settingsPage.add(openSetup); settingsPage.add(openTravelSuggestions); settingsPage.add(doneChoosing); settingsPage.add(wrapper);
+        patchReminder.setOpaque(false); patchReminder.setForeground(Color.WHITE);
+        patchReminder.setToolTipText("Inspect the Farming Guild flower patch to select it. Experimental; care states may be unknown.");
+        patchReminder.addActionListener(e -> patchReminderHandler.accept(patchReminder.isSelected()));
+        settingsPage.add(back); settingsPage.add(preferNearby); settingsPage.add(patchReminder); settingsPage.add(openSetup); settingsPage.add(openTravelSuggestions); settingsPage.add(doneChoosing); settingsPage.add(wrapper);
         Consumer<JPanel> showPage = page -> {
             outer.removeAll(); outer.add(page, BorderLayout.NORTH);
             outer.revalidate(); outer.repaint();
@@ -719,6 +724,9 @@ final class FarmersAdvicePanel extends PluginPanel
     {
         preferNearby.setSelected(selected); preferenceHandler = handler;
     }
+
+    void setPatchReminder(boolean selected, Consumer<Boolean> handler)
+    { patchReminder.setSelected(selected); patchReminderHandler = handler; }
 
     void setHigherXpHandler(Runnable handler) { higherXpRoute = handler; }
 
