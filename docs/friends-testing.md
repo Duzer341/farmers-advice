@@ -25,4 +25,4 @@ The icon is based on a recent inspection and fades after two minutes. It does no
 
 ## Report what you find
 
-[Open a bug report](https://github.com/Duzer341/farmers-advice/issues/new?template=bug_report.yml). Tell us the location and patch type, what was planted, what items you carried, what you expected, and what you saw. A screenshot helps. Please remove private details and never share account passwords or login codes. Include the short version shown by `git rev-parse --short HEAD` in PowerShell.
+[Open a bug report](https://github.com/Duzer341/farmers-advice/issues/new). Tell us the location and patch type, what was planted, what items you carried, what you expected, and what you saw. A screenshot helps. Please remove private details and never share account passwords or login codes. Include the short version shown by `git rev-parse --short HEAD` in PowerShell.
