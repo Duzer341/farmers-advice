@@ -1012,9 +1012,14 @@ public class FarmersAdvicePlugin extends Plugin
         Widget bankUi = client.getWidget(InterfaceID.Bankmain.UNIVERSE);
         boolean bankOpen = bankUi != null && !bankUi.isHidden();
         boolean vaultOpen = isVaultOpen();
-        Map<Integer, Integer> nearbySupplies = Holdings.combined(
-            bankOpen && bankSeen && nearbyBankFresh ? bank : java.util.Collections.emptyMap(), inventory,
-            vaultOpen && vaultSeen && nearbyVaultFresh ? vault : java.util.Collections.emptyMap());
+        // Once storage is closed, keep considering its last scan so advice does not
+        // jump away from a nearby patch while the player is still gathering supplies.
+        // An open interface uses only that freshly scanned storage, not a stale
+        // snapshot from the other interface.
+        Map<Integer, Integer> nearbySupplies = bankOpen || vaultOpen
+            ? Holdings.combined(bankOpen && bankSeen && nearbyBankFresh ? bank : java.util.Collections.emptyMap(), inventory,
+                vaultOpen && vaultSeen && nearbyVaultFresh ? vault : java.util.Collections.emptyMap())
+            : available;
         AdvicePlan near = preferNearby() ? AdvicePlan.nearby(level, nearbySupplies, player, nearbyTiles(),
             trees, other, patchStates, farmStates, allFarmPatches) : null;
         AdvicePlan next = near != null ? near : highest;
