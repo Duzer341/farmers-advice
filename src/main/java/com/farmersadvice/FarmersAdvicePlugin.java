@@ -54,7 +54,7 @@ public class FarmersAdvicePlugin extends Plugin
     @Inject private Notifier notifier;
     @Inject private OverlayManager overlayManager;
     @Inject private SupplyHighlightOverlay supplyOverlay;
-    @Inject private FlowerPatchReminder flowerReminder;
+    @Inject private PatchReminderOverlay patchReminderOverlay;
     // Wall clock is replaceable by the offline scenario tests.
     private java.time.Clock clock = java.time.Clock.systemUTC();
     private Boolean storageOpen;
@@ -157,12 +157,14 @@ public class FarmersAdvicePlugin extends Plugin
             clientThread.invokeLater(this::refreshAdvice);
         });
         panel.setHigherXpHandler(this::requestHigherXpRoute);
+        patchReminderOverlay.setLocationEnabled((type, point) -> PatchReminderKinds.enabledAt(type, point.getRegionID(),
+            client.getRealSkillLevel(Skill.FARMING), enabledTrees(), enabledOtherPatches()));
         panel.setPatchReminder(Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "flowerReminder")), value -> {
             configManager.setConfiguration(CONFIG_GROUP, "flowerReminder", value);
-            clientThread.invokeLater(() -> flowerReminder.setEnabled(value));
+            clientThread.invokeLater(() -> patchReminderOverlay.setEnabled(value));
         });
-        flowerReminder.setEnabled(Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "flowerReminder")));
-        overlayManager.add(flowerReminder);
+        patchReminderOverlay.setEnabled(Boolean.parseBoolean(configManager.getConfiguration(CONFIG_GROUP, "flowerReminder")));
+        overlayManager.add(patchReminderOverlay);
         panel.setHighlightHandler(supplyOverlay::setMissing);
         panel.setSuggestedHighlightHandler(supplyOverlay::setSuggested);
         panel.setSuggestExtrasPreference(!"false".equalsIgnoreCase(configManager.getConfiguration(CONFIG_GROUP, "suggestExtras")),
@@ -203,7 +205,7 @@ public class FarmersAdvicePlugin extends Plugin
         cancelTravelRoutes();
         toolbar.removeNavigation(navButton);
         overlayManager.remove(supplyOverlay);
-        overlayManager.remove(flowerReminder); flowerReminder.clear();
+        overlayManager.remove(patchReminderOverlay); patchReminderOverlay.clear();
         supplyOverlay.setMissing(java.util.Collections.emptySet());
         supplyOverlay.setSuggested(java.util.Collections.emptySet());
         storageOpen = null;
@@ -229,10 +231,10 @@ public class FarmersAdvicePlugin extends Plugin
 
     @Subscribe public void onGameStateChanged(GameStateChanged event)
     {
-        if (event.getGameState() != GameState.LOGGED_IN) flowerReminder.clear();
+        if (event.getGameState() != GameState.LOGGED_IN) patchReminderOverlay.clear();
         if (event.getGameState() == GameState.LOGIN_SCREEN)
         {
-            flowerReminder.clear();
+            patchReminderOverlay.clear();
             bank.clear();
             inventory.clear();
             vault.clear(); vaultSeen = false; vaultWasOpen = false;
@@ -266,12 +268,12 @@ public class FarmersAdvicePlugin extends Plugin
     }
 
     @Subscribe public void onMenuOptionClicked(net.runelite.api.events.MenuOptionClicked event)
-    { flowerReminder.clicked(event, System.currentTimeMillis()); }
+    { patchReminderOverlay.clicked(event, System.currentTimeMillis()); }
 
     @Subscribe public void onChatMessage(net.runelite.api.events.ChatMessage event)
     {
         if (event.getType() == net.runelite.api.ChatMessageType.GAMEMESSAGE || event.getType() == net.runelite.api.ChatMessageType.SPAM)
-            flowerReminder.message(event.getMessage(), System.currentTimeMillis());
+            patchReminderOverlay.message(event.getMessage(), System.currentTimeMillis());
     }
 
     @Subscribe public void onItemContainerChanged(ItemContainerChanged event)
@@ -736,7 +738,7 @@ public class FarmersAdvicePlugin extends Plugin
     /** Never retain account-specific observations while changing or losing the active profile. */
     private void clearCharacterSnapshots()
     {
-        flowerReminder.clear();
+        patchReminderOverlay.clear();
         bank.clear(); inventory.clear(); vault.clear();
         bankSeen = false; inventorySeen = false; vaultSeen = false; vaultWasOpen = false;
         nearbyBankFresh = nearbyVaultFresh = false;

@@ -70,7 +70,7 @@ final class FarmersAdvicePanel extends PluginPanel
     private final JLabel higherXpStatus = AdviceUi.detail(" ");
     private final JCheckBox preferNearby = new JCheckBox("Prefer nearby patches");
     private Consumer<Boolean> preferenceHandler = ignored -> { };
-    private final JCheckBox patchReminder = new JCheckBox("Flower patch icons (test)");
+    private final JCheckBox patchReminder = new JCheckBox("Patch icons (beta)");
     private Consumer<Boolean> patchReminderHandler = ignored -> { };
     private Runnable higherXpRoute = () -> { };
     private final JPanel alsoCard = AdviceUi.card();
@@ -401,7 +401,7 @@ final class FarmersAdvicePanel extends PluginPanel
         preferNearby.setSelected(true); preferNearby.setOpaque(false); preferNearby.setForeground(Color.WHITE);
         preferNearby.addActionListener(e -> preferenceHandler.accept(preferNearby.isSelected()));
         patchReminder.setOpaque(false); patchReminder.setForeground(Color.WHITE);
-        patchReminder.setToolTipText("Inspect the Farming Guild flower patch to select it. Experimental; care states may be unknown.");
+        patchReminder.setToolTipText("Inspect a supported patch to select it. Care states may be unknown.");
         patchReminder.addActionListener(e -> patchReminderHandler.accept(patchReminder.isSelected()));
         settingsPage.add(back); settingsPage.add(preferNearby); settingsPage.add(patchReminder); settingsPage.add(openSetup); settingsPage.add(openTravelSuggestions); settingsPage.add(doneChoosing); settingsPage.add(wrapper);
         Consumer<JPanel> showPage = page -> {

@@ -36,6 +36,8 @@ The plugin offers advice and routes; **you remain in control**. It does not with
 
 ## Help us improve
 
+Testing the experimental patch icons with friends? See the [friends testing guide](docs/friends-testing.md).
+
 We're working toward a beta release. If you find a problem or have an idea, please [open an issue](https://github.com/Duzer341/farmers-advice/issues) and tell us what you were doing, what you expected, and what happened. Screenshots can help too.
 
 For more detail about the preview and its limitations, see the [development preview notes](docs/development-preview-details.md). Developers can also find offline test instructions in the [testing sandbox guide](docs/testing-sandbox.md).

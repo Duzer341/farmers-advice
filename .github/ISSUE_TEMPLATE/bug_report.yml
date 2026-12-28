@@ -1,0 +1,37 @@
+name: Bug report
+description: Tell us what went wrong while testing Farmer's Advice.
+title: "[Bug] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Please don't include passwords, login codes, or other private account information.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Run git rev-parse --short HEAD in the plugin folder, if possible.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What were you doing?
+      description: Include the patch location, crop, and steps to reproduce if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or other details
+      description: Remove any private information before sharing.
